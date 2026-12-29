@@ -24,6 +24,44 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A stream that ends without a stop reports an incomplete response and never runs its tool calls.
 - Read goes through a file in pieces and holds only the lines it shows, for a PDF's page count too. What the model gets is unchanged. Two lines out of a 224 MB log took 600 MB of memory before and take 13 MB now.
 - Read on a very large file (a disk image, a log of many gigabytes) answers from what it needs: a range asked for ends when it is complete, a file that isn't text is refused at its first NUL byte, and nothing past the first 2 GiB is counted or looked for, which it says. Such a file was refused as too big before. Other work goes on meanwhile, and Stop ends the read.
+### Asian providers
+
+- Xiaomi's MiMo V2.5 and V2.5 Pro, retired on 21 October, are marked ended with their V2.6 successors.
+- Tencent's Hy3 and Hy4 are no longer sent `thinking: enabled`, which came with a budget of 8,192 thinking tokens; they think by default at the chosen effort.
+- A forced tool choice goes as `auto` on a model that keeps thinking because it has no off switch.
+- DeepSeek's Messages endpoint is sent a forced tool choice as it is when thinking is off.
+- MiniMax M4 Highspeed, which takes `auto` only, is no longer sent a forced tool choice.
+- Qwen3 Coder and Qwen3 VL Plus are sent a named tool the host forces; it went as `auto`.
+- MiMo's thinking switch goes to the V2.6 series only, which is what Xiaomi's page names.
+- MiniMax M3 is asked to think with `adaptive`, the value its model page lists.
+- Thinking off and on reaches GLM-4.5 too.
+- InternLM's Intern-S2 is offered; the S1 ids, which InternLM now forwards to it, are marked ended with it as their successor.
+- Ant Ling's Ling 3.3 Flash, 3.2 Flash and 3.2 Air are offered.
+- Ant Ling's retired 2.6 models are marked ended with their replacement, and 3.0 Flash ends on 31 December.
+- The Kimi K2 rows still work for accounts that have them, so they are no longer marked ended.
+- iFlytek's Max-32K and Pro-128K take an output limit up to 32,768, as iFlytek states; a larger host limit was refused before the request.
+- CLOVA Studio is no longer sent `stream_options`, which it lists as unsupported.
+- CLOVA Studio is asked for the model's full answer when the host sets no limit; its own default is 512 tokens.
+- Sarvam is asked for the model's full answer when the host sets no limit; its own default is 2,048 tokens.
+- Thinking off reaches Sarvam, as the explicit `reasoning_effort: null` it documents.
+- Thinking off and on reaches SiliconFlow's Qwen3 and the other models it lists.
+- Thinking off and on reaches Ant Ling's Ling 3 models.
+- Thinking off and on reaches LongCat.
+- Thinking off and on reaches InternLM as `thinking_mode`.
+- InternLM answers whole when tools are declared, which it requires; a tool turn was asked for as a stream.
+- iFlytek, InternLM, SiliconFlow, LongCat and Sarvam get the output limit as `max_tokens`, the only field they define.
+- An iFlytek Spark refusal is shown, and a history too long asks for compaction; it read as a cut stream.
+- iFlytek Spark is asked for its tool calls in the array form (`tool_calls_switch`); without it a call came back as one object and was not run.
+- MiniMax's status envelope is read on MiniMax's own answers only.
+- A MiniMax refusal sent as a single JSON document is shown instead of reported as a cut stream, and StepFun's cache hits are counted as cache reads instead of fresh input.
+- Kimi K3.2 Flash is offered on both Moonshot platforms (no price stated yet), and the K2 models there, closed to new accounts, carry their expected end.
+- Doubao reasoning models are asked for a full answer when the host sets no output limit (Ark stopped the answer at 4,096 tokens); a host's limit above 65,536 goes as `max_tokens`. StepFun gets its limit as `max_tokens`.
+- Moonshot and MiMo on the Messages protocol get the key as `Authorization: Bearer`, as they document. MiMo's `content_filter` and `repetition_truncation` endings are read as a refusal and a cut-off answer, and a forced tool choice goes as `auto` on MiMo, and so does a named tool on Moonshot's Messages rows.
+- A tool loop on Tencent TokenHub's `hy4` and `hy4-flash` and on Doubao's Seed 1.8 and 2.x models gets its `reasoning_content` back, and Ark's `encrypted_content` is kept and returned with it; neither was sent.
+- A forced tool choice goes as `auto` where the maker refuses or ignores it (Zhipu and Z.ai; DeepSeek, Alibaba and Tencent TokenHub while thinking; MiniMax before M4), and the model rows say so; the permission review there still counts only the verdict tool's call, never a text reply.
+- Thinking off and on now reaches DeepSeek, Zhipu and Z.ai, Kimi, MiniMax, Xiaomi, Doubao/Ark and Alibaba through each one's own switch; it was not sent, so these models went on thinking. Thinking on is no longer refused for models without effort levels, and Z.ai keeps the replayed reasoning of GLM before 5.4.
+- Zhipu and Z.ai, Kimi, Alibaba and MiniMax refusals are read by their own codes: an empty account or a used-up plan is no longer retried as a rate limit, Alibaba's per-minute token limit is retried instead of reported as an empty account, a prompt too long asks for compaction, and a MiniMax refusal without an HTTP error is shown.
+- DeepSeek and Z.ai: an answer the provider cut off (`insufficient_system_resource`, `aborted`, `network_error`) is an error, `sensitive` is a refusal and `model_context_window_exceeded` asks for compaction. They were reported as finished answers.
 
 ## 0.0.164
 

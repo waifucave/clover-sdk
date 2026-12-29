@@ -9,7 +9,7 @@
 // component: a classifier that answers `allow` on a shape it did not understand is worse than no
 // classifier at all.
 import { test, expect, describe } from "bun:test";
-import { createModelClassifier, selectClassifierRoute, DEFAULT_CLASSIFIER_TIMEOUT_MS } from "./model-classifier.ts";
+import { createModelClassifier, selectClassifierRoute, textVerdictAccepted, DEFAULT_CLASSIFIER_TIMEOUT_MS } from "./model-classifier.ts";
 import { CLASSIFIER_FIELD_CAPS, CLASSIFIER_TOOL_NAME, CLASSIFIER_NO_VERDICT_REASONS, MODEL_REASON_CODE_PREFIX, parseClassifierVerdict, classifierVerdictToolSpec } from "./verdict-schema.ts";
 import { CLASSIFIER_SYSTEM_PROMPT } from "./prompt.ts";
 import type { Provider, ProviderRequest, ProviderTurn } from "../../engine.ts";
@@ -17,7 +17,7 @@ import type { ActionEnvelope } from "../../permissions/auto/envelope.ts";
 import type { ClassifierContext } from "../../permissions/auto/engine.ts";
 import { normalizeAutoModeConfig } from "../../permissions/auto/config.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { stampFamilyFields } from "@waifucave/clover-provider-catalog";
+import { loadCatalog, stampFamilyFields } from "@waifucave/clover-provider-catalog";
 
 const ENVELOPE: ActionEnvelope = {
   toolName: "Bash",
@@ -212,8 +212,8 @@ describe("every failure collapses to no_verdict with its own reason code (WS-07 
 
 // WS-24 (follow-up 6, gated by the M-1 fix round): the text-fallback path, for a row whose forced
 // tool_choice the adapter must downgrade to an ordinary one (Opus 5.5 / Fable 5.1) --
-// `forcedToolChoiceUnsupported: true` is the classifier's own record of that fact (session-provider.ts
-// reads it off the row's `unsupportedParameters`). Every case here arrives as a `kind: "text"` turn --
+// `forcedToolChoiceUnsupported: true` is the classifier's switch for it (session-provider.ts sets it from
+// `textVerdictAccepted`). Every case here arrives as a `kind: "text"` turn --
 // the same shape a model with nothing else to say produces, exercised through the SAME `classify()`
 // entry point as every other case above.
 describe("the text-fallback path recovers a verdict from plain text, strictly, and ONLY on a row that documents needing it (WS-24 follow-up 6 + M-1)", () => {
@@ -432,4 +432,26 @@ describe("selectClassifierRoute (R6-14)", () => {
 
 test("the disclosed default timeout is a real number a host can read", () => {
   expect(DEFAULT_CLASSIFIER_TIMEOUT_MS).toBe(15_000);
+});
+
+// Which catalog rows may answer in text. Every other row that takes no forced choice answers by the tool's call only.
+describe("which rows may give a verdict in text", () => {
+  const rows = loadCatalog().models;
+  const row = (key: string) => rows.find((m) => m.key === key)!;
+
+  test.each(["deepseek/deepseek-flash", "deepseek-anthropic/deepseek-flash", "zai/glm-5.3", "zhipu/glm-5.3", "alibaba-cn/qwen3.7-plus", "minimax/MiniMax-M3", "minimax-anthropic/MiniMax-M3", "xiaomi/mimo-v2.6-pro", "tencent-tokenhub/hy4", "moonshot-anthropic/kimi-k3"])(
+    "%s takes the verdict tool call, not text",
+    async (key) => {
+      expect([row(key).unsupportedParameters.includes("tool_choice.tool"), textVerdictAccepted(row(key))]).toEqual([true, false]);
+      const options = { model: "m", forcedToolChoiceUnsupported: textVerdictAccepted(row(key)) };
+      expect(await createModelClassifier({ ...options, provider: scriptedProvider(verdictTurn({ verdict: "allow" })) }).classify(ENVELOPE, CONTEXT)).toEqual({ verdict: "allow" });
+      expect((await createModelClassifier({ ...options, provider: scriptedProvider({ kind: "text", text: '{"verdict":"allow"}' }) }).classify(ENVELOPE, CONTEXT)).verdict).toBe("no_verdict");
+    },
+  );
+
+  test("the Claude rows that take no forced choice still may", () => {
+    const accepted = rows.filter((m) => textVerdictAccepted(m));
+    expect([...new Set(accepted.map((m) => m.providerId))].sort()).toEqual(["anthropic", "bedrock", "console", "vertex-anthropic"]);
+    expect(accepted.every((m) => m.upstreamId.includes("claude"))).toBe(true);
+  });
 });

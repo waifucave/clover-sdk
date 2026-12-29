@@ -59,6 +59,7 @@ import { fetchDocument, ProviderRequestError, readRefusalBody } from "../../http
 import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { historyRequestError } from "../history-refusal.ts";
+import { refineVendorError } from "../vendor-errors.ts";
 import { isBillingErrorBody, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
 import { createRetryPolicy, withRetry, type RetryPolicyOptions } from "../../retry.ts";
@@ -984,6 +985,12 @@ function buildThinking(req: TurnRequest, descriptor: WinterModelDescriptor | und
  * and `none` are unaffected. Extended thinking also rejects both forced choices
  * (https://platform.claude.com/docs/en/build-with-claude/thinking/reference/tool-use).
  */
+/** DeepSeek's Messages surface takes a forced choice once thinking is off, whatever the row says of it otherwise:
+ *  https://api-docs.deepseek.com/guides/anthropic_api (read 2026-12-29). */
+function takesForcedChoiceWithThinkingOff(descriptor: WinterModelDescriptor | undefined, thinking: WireThinking | undefined): boolean {
+  return descriptor?.providerId === "deepseek-anthropic" && thinking?.type === "disabled";
+}
+
 function resolveToolChoice(toolChoice: NonNullable<TurnRequest["toolChoice"]>, unsupported: ReadonlySet<string>, extended: boolean): Record<string, unknown> {
   if (extended) return { type: "auto" };
   if (toolChoice.type === "any" && unsupported.has("tool_choice.any")) return { type: "auto" };
@@ -1377,7 +1384,7 @@ export function buildRequestBody(req: TurnRequest, descriptor: WinterModelDescri
     stream: true,
     ...(wireSystem !== undefined ? { system: wireSystem } : req.system !== undefined ? { system: req.system } : {}),
     ...(req.tools !== undefined && req.tools.length > 0 ? { tools: req.tools.map(toWireTool) } : {}),
-    ...(req.toolChoice !== undefined ? { tool_choice: resolveToolChoice(req.toolChoice, unsupported, thinking.value?.type === "enabled") } : {}),
+    ...(req.toolChoice !== undefined ? { tool_choice: resolveToolChoice(req.toolChoice, takesForcedChoiceWithThinkingOff(descriptor, thinking.value) ? new Set() : unsupported, thinking.value?.type === "enabled") } : {}),
     ...(thinking.value !== undefined ? { thinking: thinking.value } : {}),
     // `output_config` is Anthropic's own top-level effort field (GA, no beta header:
     // https://platform.claude.com/docs/en/build-with-claude/effort). Nothing else in this file sends
@@ -1519,6 +1526,24 @@ function resolveEndpoint(ctx: ProviderContext, defaultBaseUrl: string): Endpoint
  * account-scoped header lands in the right place.
  */
 /**
+ * Makers that document the Messages protocol with bearer authentication for a model API key, and no `x-api-key`
+ * (read 2026-12-29): https://dev.meta.ai/docs/protocols/messages, https://docs.z.ai/devpack/tool/claude,
+ * https://platform.kimi.ai/docs/api/messages,
+ * https://mimo.mi.com/docs/zh-CN/api/chat/anthropic-api-post ("api-key" or "Authorization: Bearer").
+ */
+const BEARER_KEY_HOSTS: ReadonlySet<string> = new Set([
+  "meta-anthropic",
+  "zai-anthropic",
+  "zai-coding-anthropic",
+  "moonshot-anthropic",
+  "moonshot-cn-anthropic",
+  "xiaomi-anthropic",
+  "xiaomi-token-plan-anthropic",
+  "xiaomi-token-plan-cn-anthropic",
+  "xiaomi-token-plan-eu-anthropic",
+]);
+
+/**
  * Is this connection one of Anthropic's OWN rows -- `anthropic`, or (WS-23) the `console` row WS-20
  * split out -- as opposed to a sibling third-party row sharing this adapter (R6b-5)? The gate on the
  * bearer beta header (D20) and on the bearer's account guard. See `ANTHROPIC_BEARER_PROVIDER_IDS`.
@@ -1635,10 +1660,7 @@ export async function buildHeaders(ctx: ProviderContext, bodyBetas: string | rea
   };
   if (material !== null) {
     if (material.kind === "api-key") {
-      // These hosts document the Messages protocol with bearer authentication for a model API key.
-      // https://dev.meta.ai/docs/protocols/messages and https://docs.z.ai/devpack/tool/claude
-      const id = ctx.connection.providerId;
-      if (id === "meta-anthropic" || id === "zai-anthropic" || id === "zai-coding-anthropic") headers.authorization = `Bearer ${material.key}`;
+      if (BEARER_KEY_HOSTS.has(ctx.connection.providerId)) headers.authorization = `Bearer ${material.key}`;
       else headers["x-api-key"] = material.key;
     }
     else if (material.kind === "bearer") headers["authorization"] = `Bearer ${material.token}`;
@@ -1716,8 +1738,11 @@ function toStopReason(raw: unknown): AnthropicStopReason {
     case "tool_use":
       return "tool_use";
     case "max_tokens":
+    // MiMo's cut-off for a repeating answer: https://mimo.mi.com/docs/zh-CN/api/chat/anthropic-api-post
+    case "repetition_truncation":
       return "max_tokens";
     case "refusal":
+    case "content_filter":
       return "refusal";
     case "pause_turn":
       return "pause_turn";
@@ -2119,7 +2144,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           }
           if (!res.ok) {
             const text = await readRefusalBody(res);
-            const normalized = normalizeHttpError(res.status, res.headers, text);
+            const normalized = refineVendorError(ctx.connection.providerId, text, normalizeHttpError(res.status, res.headers, text));
             // WS-23: the context-overflow 400 is TYPED here, where the full body is still in hand, so
             // the engine's reactive compaction reads a flag rather than re-parsing a capped message.
             throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);

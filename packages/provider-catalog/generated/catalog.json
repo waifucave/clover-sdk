@@ -12355,7 +12355,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -12437,7 +12440,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -13502,7 +13508,9 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-next",
       "modelFamily": "qwen",
@@ -13605,7 +13613,9 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-plus",
       "modelFamily": "qwen",
@@ -13710,7 +13720,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-122b-a10b",
       "modelFamily": "qwen",
@@ -13815,7 +13828,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-397b-a17b",
       "modelFamily": "qwen",
@@ -13906,7 +13922,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-plus",
       "modelFamily": "qwen",
@@ -14011,7 +14030,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-27b",
       "modelFamily": "qwen",
@@ -14116,7 +14138,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-35b-a3b",
       "modelFamily": "qwen",
@@ -14237,7 +14262,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-flash",
       "modelFamily": "qwen",
@@ -14351,7 +14379,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-plus",
       "modelFamily": "qwen",
@@ -14483,7 +14514,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.7-flash",
       "modelFamily": "qwen",
@@ -14595,7 +14629,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -14730,7 +14767,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.7-plus",
       "modelFamily": "qwen",
@@ -14832,7 +14872,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.8-2.4t-a95b",
       "modelFamily": "qwen",
@@ -14952,7 +14995,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -15079,7 +15125,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -15249,7 +15298,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -15378,7 +15430,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -15439,7 +15494,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -15521,7 +15579,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -16663,7 +16724,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-next",
       "modelFamily": "qwen",
@@ -16766,7 +16829,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3-coder-plus",
       "modelFamily": "qwen",
@@ -16892,7 +16957,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -17008,7 +17075,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-122b-a10b",
       "modelFamily": "qwen",
@@ -17113,7 +17183,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-397b-a17b",
       "modelFamily": "qwen",
@@ -17204,7 +17277,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.5-plus",
       "modelFamily": "qwen",
@@ -17309,7 +17385,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-27b",
       "modelFamily": "qwen",
@@ -17414,7 +17493,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-35b-a3b",
       "modelFamily": "qwen",
@@ -17535,7 +17617,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -17660,7 +17745,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "qwen3.6-plus",
       "modelFamily": "qwen",
@@ -17792,7 +17880,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -17915,7 +18006,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -18061,7 +18155,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -18174,7 +18271,10 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -18305,7 +18405,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:40:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -18443,7 +18546,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -18525,7 +18631,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -18669,7 +18778,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -18827,7 +18939,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -18918,7 +19033,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 262144,
         "source": "official-doc",
@@ -18947,6 +19062,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/price (read 2026-09-27): \"Ling-2.6-1T Flagship ¥4.50 ¥18.00 ¥0.90\" — CNY 4.5 input / 18.0 output / 0.9 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.1-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ling-2.6-1t",
       "modelFamily": "other",
@@ -18994,7 +19116,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 262144,
         "source": "official-doc",
@@ -19012,6 +19134,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/price (read 2026-09-27): \"Ling-2.6-flash Cost-effective ¥0.60 ¥1.80 ¥0.12\" — CNY 0.6 input / 1.8 output / 0.12 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.1-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ling-2.6-flash",
       "modelFamily": "other",
@@ -19096,6 +19225,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): scheduled for retirement on 2026-12-31 00:00 (UTC+8)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "ling-3.0-flash",
       "modelFamily": "other",
       "strength": "weak"
@@ -19174,6 +19310,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): scheduled for retirement on 2026-12-31 00:00 (UTC+8)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "ling-3.0-flash-vl",
       "modelFamily": "other",
       "strength": "weak"
@@ -19262,6 +19405,235 @@
       "strength": "weak"
     },
     {
+      "key": "ant-ling/Ling-3.2-air",
+      "providerId": "ant-ling",
+      "upstreamId": "Ling-3.2-air",
+      "displayName": "Ling 3.2 Air",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/ling (read 2026-12-29): context window up to 1M",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/ling (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the page states no output modality",
+        "confidence": "unknown",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/ (read 2026-12-29): tools (Function Calling)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/ (read 2026-12-29): tools (Function Calling)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.0745,
+          "outputPerMTokUsd": 0.2235,
+          "cacheReadPerMTokUsd": 0.0149
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/price/ (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "maxOutputTokens": {
+        "value": 256000,
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/ling (read 2026-12-29): maximum output 256K",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/ (read 2026-12-29): thinking.type, the 3.0, 3.1 and 3.2 series",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "canonicalModelId": "ling-3.2-air",
+      "modelFamily": "other",
+      "strength": "weak"
+    },
+    {
+      "key": "ant-ling/Ling-3.2-flash",
+      "providerId": "ant-ling",
+      "upstreamId": "Ling-3.2-flash",
+      "displayName": "Ling 3.2 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/ling (read 2026-12-29): context window up to 1M",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image",
+          "video"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/ling (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the page states no output modality",
+        "confidence": "unknown",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/ (read 2026-12-29): tools (Function Calling)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/ (read 2026-12-29): tools (Function Calling)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.298,
+          "outputPerMTokUsd": 0.894,
+          "cacheReadPerMTokUsd": 0.0596
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/price/ (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/ (read 2026-12-29): thinking.type, the 3.0, 3.1 and 3.2 series",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "canonicalModelId": "ling-3.2-flash",
+      "modelFamily": "other",
+      "strength": "weak"
+    },
+    {
+      "key": "ant-ling/Ling-3.3-flash",
+      "providerId": "ant-ling",
+      "upstreamId": "Ling-3.3-flash",
+      "displayName": "Ling 3.3 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1000000,
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/ling (read 2026-12-29): context window up to 1M",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/ling (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the page states no output modality",
+        "confidence": "unknown",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/ (read 2026-12-29): tools (Function Calling)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/ (read 2026-12-29): tools (Function Calling)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.3278,
+          "outputPerMTokUsd": 1.3112,
+          "cacheReadPerMTokUsd": 0.03278
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/price/ (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "ling-3.3-flash",
+      "modelFamily": "other",
+      "strength": "weak"
+    },
+    {
       "key": "ant-ling/Ring-2.6-1T",
       "providerId": "ant-ling",
       "upstreamId": "Ring-2.6-1T",
@@ -19303,7 +19675,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 262144,
         "source": "official-doc",
@@ -19332,6 +19704,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/price (read 2026-09-27): \"Ring-2.6-1T Flagship reasoning ¥4.50 ¥18.00 ¥0.90\" — CNY 4.5 input / 18.0 output / 0.9 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.1-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "ring-2.6-1t",
       "modelFamily": "other",
@@ -53566,7 +53945,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "stream_options"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 128000,
@@ -53627,7 +54008,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "stream_options"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 128000,
@@ -72784,7 +73167,9 @@
         "tools[].cache_control",
         "tool_choice.disable_parallel_tool_use",
         "messages[].cache_control",
-        "messages[].citations"
+        "messages[].citations",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -72908,7 +73293,9 @@
         "tools[].cache_control",
         "tool_choice.disable_parallel_tool_use",
         "messages[].cache_control",
-        "messages[].citations"
+        "messages[].citations",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -73053,7 +73440,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "undeclaredToolCalls": {
         "value": true,
@@ -73200,7 +73590,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -73711,7 +74104,14 @@
           "observedAt": "2026-09-27T00:00:00Z"
         },
         "efforts": [],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -74237,7 +74637,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -74331,7 +74738,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -74425,7 +74839,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -74516,7 +74937,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -74617,7 +75045,14 @@
           "max"
         ],
         "defaultEffort": "high",
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "pricing": {
         "value": {
@@ -84585,11 +85020,11 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
-        "value": 8192,
+        "value": 32768,
         "source": "official-doc",
-        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP调用文档.html (read 2026-09-27): \"最大输出长度 ... Max-32K 8K\" — Max-32K's max OUTPUT is 8K despite its 32K max INPUT length",
+        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29): max_tokens for Max-32K and Pro-128K is 1 to 32768, default 4096",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "max-32k",
       "modelFamily": "other",
@@ -84646,11 +85081,11 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
-        "value": 4096,
+        "value": 32768,
         "source": "official-doc",
-        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP调用文档.html (read 2026-09-27): \"最大输出长度 ... Pro-128K 4K\" — the HTTP-protocol doc (matching this catalog's OpenAI-compatible endpoint) states 4096; a separate legacy WebSocket-protocol doc states a different max_tokens request range (131072) for the same model name — flagging this cross-protocol conflict for manual confirmation, reporting the HTTP-doc fig...",
+        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29): max_tokens for Max-32K and Pro-128K is 1 to 32768, default 4096",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "pro-128k",
       "modelFamily": "other",
@@ -85042,7 +85477,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 65536,
         "source": "official-doc",
@@ -85060,6 +85495,13 @@
         },
         "efforts": [],
         "continuation": "none"
+      },
+      "successor": {
+        "value": "intern-s2",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): from 2026-11-09 requests to other model ids are routed to Intern-S2",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "intern-s1",
       "modelFamily": "other",
@@ -85109,7 +85551,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 65536,
         "source": "official-doc",
@@ -85127,6 +85569,13 @@
         },
         "efforts": [],
         "continuation": "none"
+      },
+      "successor": {
+        "value": "intern-s2",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): from 2026-11-09 requests to other model ids are routed to Intern-S2",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "intern-s1-mini",
       "modelFamily": "other",
@@ -85176,7 +85625,7 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate",
+      "status": "deprecated",
       "contextWindow": {
         "value": 262144,
         "source": "official-doc",
@@ -85195,9 +85644,82 @@
         "efforts": [],
         "continuation": "none"
       },
+      "successor": {
+        "value": "intern-s2",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): from 2026-11-09 requests to other model ids are routed to Intern-S2",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "intern-s1-pro",
       "modelFamily": "other",
       "strength": "medium"
+    },
+    {
+      "key": "internlm/intern-s2",
+      "providerId": "internlm",
+      "upstreamId": "intern-s2",
+      "displayName": "Intern-S2",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 262144,
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): 256K",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): multimodal",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "WINTER DEFAULT: the page states no output modality",
+        "confidence": "unknown",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/doc/docs/Chat/ (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/doc/docs/Chat/ (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://internlm.intern-ai.org.cn/doc/docs/Chat/ (read 2026-12-29): thinking_mode applies to intern-s2",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T18:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "canonicalModelId": "intern-s2",
+      "modelFamily": "other",
+      "strength": "weak"
     },
     {
       "key": "internlm/internvl3.5-latest",
@@ -91187,7 +91709,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2",
       "modelFamily": "minimax",
@@ -91278,7 +91803,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1",
       "modelFamily": "minimax",
@@ -91369,7 +91897,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1-highspeed",
       "modelFamily": "minimax",
@@ -91460,7 +91991,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5",
       "modelFamily": "minimax",
@@ -91551,7 +92085,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5-highspeed",
       "modelFamily": "minimax",
@@ -91642,7 +92179,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
@@ -91733,7 +92273,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:58:15Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
       "modelFamily": "minimax",
@@ -91856,7 +92399,10 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
@@ -91988,7 +92534,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -92254,7 +92802,9 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m4-highspeed",
@@ -92346,7 +92896,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2",
       "modelFamily": "minimax",
@@ -92437,7 +92990,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1",
       "modelFamily": "minimax",
@@ -92528,7 +93084,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1-highspeed",
       "modelFamily": "minimax",
@@ -92619,7 +93178,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5",
       "modelFamily": "minimax",
@@ -92710,7 +93272,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5-highspeed",
       "modelFamily": "minimax",
@@ -92801,7 +93366,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
@@ -92892,7 +93460,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
       "modelFamily": "minimax",
@@ -93007,7 +93578,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
@@ -93139,7 +93713,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -93405,7 +93981,9 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m4-highspeed",
@@ -93485,7 +94063,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
@@ -93564,7 +94145,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
       "modelFamily": "minimax",
@@ -93668,7 +94252,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
@@ -93789,7 +94376,9 @@
         }
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -94022,7 +94611,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
@@ -94133,7 +94724,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
@@ -94246,7 +94839,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
@@ -94366,7 +94961,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -94609,7 +95206,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2",
@@ -94732,7 +95331,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1",
@@ -94855,7 +95456,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1-highspeed",
@@ -94978,7 +95581,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5",
@@ -95101,7 +95706,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5-highspeed",
@@ -95224,7 +95831,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
@@ -95347,7 +95956,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
@@ -95471,7 +96082,9 @@
         "observedAt": "2026-09-25T10:16:25Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
@@ -95602,7 +96215,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -95864,7 +96479,9 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m4-highspeed",
@@ -95944,7 +96561,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
       "modelFamily": "minimax",
@@ -96023,7 +96643,10 @@
         "efforts": [],
         "continuation": "none"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
       "modelFamily": "minimax",
@@ -96127,7 +96750,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
       "modelFamily": "minimax",
@@ -96248,7 +96874,9 @@
         }
       },
       "unsupportedParameters": [
-        "thinking.type.disabled"
+        "thinking.type.disabled",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -96481,7 +97109,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
@@ -96592,7 +97222,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
@@ -96705,7 +97337,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3",
@@ -96825,7 +97459,9 @@
         }
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "canonicalModelId": "minimax-m3.1-flash",
@@ -97068,7 +97704,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2",
@@ -97191,7 +97829,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1",
@@ -97314,7 +97954,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.1-highspeed",
@@ -97437,7 +98079,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5",
@@ -97560,7 +98204,9 @@
         "observedAt": "2026-09-25T08:58:15Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.5-highspeed",
@@ -97683,7 +98329,9 @@
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7",
@@ -97806,7 +98454,9 @@
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "deprecated",
       "canonicalModelId": "minimax-m2.7-highspeed",
@@ -97938,7 +98588,9 @@
         "observedAt": "2026-11-24T00:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -98079,7 +98731,9 @@
         "observedAt": "2026-10-29T12:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -98361,7 +99015,9 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "unsupportedParameters": [
-        "function_call"
+        "function_call",
+        "tool_choice.any",
+        "tool_choice.tool"
       ],
       "status": "candidate",
       "promptCache": {
@@ -100775,7 +101431,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T08:45:47Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -100913,7 +101571,9 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -101051,7 +101711,9 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "kimi-k3.1-pro-highspeed",
       "modelFamily": "kimi",
@@ -101174,7 +101836,9 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "kimi-k3",
       "modelFamily": "kimi",
@@ -101297,7 +101961,9 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "kimi-k3.1-pro",
       "modelFamily": "kimi",
@@ -101420,7 +102086,9 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "kimi-k3.1-pro-highspeed",
       "modelFamily": "kimi",
@@ -101539,6 +102207,13 @@
         "reasoning_effort"
       ],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.6",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -101656,6 +102331,13 @@
         "reasoning_effort"
       ],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.7-code",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -101772,6 +102454,13 @@
         "sourceRef": "https://platform.kimi.com/docs/pricing/chat (read 2026-09-27): \"kimi-k2.7-code-highspeed, 1M tokens, ¥2.60 (cache hit), ¥13.00 (cache miss), ¥54.00 (output), 262,144 tokens\" — CNY 13.0 input / 54.0 output / 2.6 cached input per 1M tokens; USD = CNY × 0.1490 (CNY→USD reference rate for 2026-09-25, https://www.investing.com/currencies/cny-usd-historical-data) — input=cache-miss price, cacheRead=cache-hit price; confirmed by two independent fetches of this page. A third fetch attempt returned half these figures (¥6.50/¥27.00/¥1.30) and was flagged by that agent itself as likely reading the wrong table row — reporting the majority (2-of-3) figures here bu...",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "kimi-k2.7-code-highspeed",
       "modelFamily": "kimi",
@@ -102168,6 +102857,102 @@
       "strength": "strong"
     },
     {
+      "key": "moonshot-cn/kimi-k3.2-flash",
+      "providerId": "moonshot-cn",
+      "upstreamId": "kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): max_completion_tokens for K3 models, default 131072, maximum 1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.com/docs/models (read 2026-12-29): listed among the multi-modal models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): prompt_cache_key and usage cache reads and writes",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): the K3 series always reasons and takes no `thinking` field",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T17:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "max",
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): reasoning_content streams before content and is passed back unchanged",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T17:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "thinking"
+      ],
+      "status": "candidate",
+      "canonicalModelId": "kimi-k3.2-flash",
+      "modelFamily": "kimi",
+      "strength": "medium"
+    },
+    {
       "key": "moonshot/kimi-k2.6",
       "providerId": "moonshot",
       "upstreamId": "kimi-k2.6",
@@ -102280,6 +103065,13 @@
         "reasoning_effort"
       ],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.6",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -102397,6 +103189,13 @@
         "reasoning_effort"
       ],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.7-code",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -102514,6 +103313,13 @@
         "reasoning_effort"
       ],
       "status": "candidate",
+      "endsOn": {
+        "value": "2026-12-31",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): closed to accounts registered from November 1; full retirement expected in late December 2026 (no day is given)",
+        "confidence": "inferred",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "kimi-k2.7-code-highspeed",
       "modelFamily": "kimi",
       "strength": "medium"
@@ -102957,6 +103763,102 @@
       "canonicalModelId": "kimi-k3.1-pro-highspeed",
       "modelFamily": "kimi",
       "strength": "strong"
+    },
+    {
+      "key": "moonshot/kimi-k3.2-flash",
+      "providerId": "moonshot",
+      "upstreamId": "kimi-k3.2-flash",
+      "displayName": "Kimi K3.2 Flash",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "contextWindow": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "maxOutputTokens": {
+        "value": 1048576,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): max_completion_tokens for K3 models, default 131072, maximum 1048576",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "inputModalities": {
+        "value": [
+          "text",
+          "image"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/models (read 2026-12-29): listed among the multi-modal models",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "toolCalling": {
+        "value": "native",
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "nativeTools": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): tools and tool_choice",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "promptCaching": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): prompt_cache_key and usage cache reads and writes",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T17:00:00Z"
+      },
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): the K3 series always reasons and takes no `thinking` field",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T17:00:00Z"
+        },
+        "efforts": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "defaultEffort": "max",
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://platform.kimi.ai/docs/api/chat (read 2026-12-29): reasoning_content streams before content and is passed back unchanged",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T17:00:00Z"
+        }
+      },
+      "unsupportedParameters": [
+        "thinking"
+      ],
+      "status": "candidate",
+      "canonicalModelId": "kimi-k3.2-flash",
+      "modelFamily": "kimi",
+      "strength": "medium"
     },
     {
       "key": "nebius/deepseek-ai/DeepSeek-R1-0528",
@@ -151411,7 +152313,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -151487,7 +152392,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -152252,7 +153160,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 256000,
@@ -152334,7 +153245,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 256000,
@@ -152416,7 +153330,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -152500,7 +153417,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 256000,
@@ -152582,7 +153502,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 256000,
@@ -152664,7 +153587,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -152856,7 +153782,10 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -152914,7 +153843,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -153021,7 +153953,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -153183,7 +154118,10 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -153319,7 +154257,10 @@
         "confidence": "declared",
         "observedAt": "2026-10-29T12:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -153377,7 +154318,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 1000000,
@@ -153541,7 +154485,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -153699,7 +154646,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 131072,
@@ -161462,11 +162412,11 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "maxOutputTokens": {
-        "value": 4096,
+        "value": 32768,
         "source": "official-doc",
-        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP调用文档.html (read 2026-09-27): \"最大输出长度 ... Pro-128K 4K\" — same cross-protocol conflict caveat as iflytek/pro-128k applies here",
+        "sourceRef": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29): max_tokens for Max-32K and Pro-128K is 1 to 32768, default 4096",
         "confidence": "declared",
-        "observedAt": "2026-09-27T00:00:00Z"
+        "observedAt": "2026-12-29T18:00:00Z"
       },
       "canonicalModelId": "pro-128k",
       "modelFamily": "other",
@@ -168532,7 +169482,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy3",
       "modelFamily": "hunyuan",
@@ -168628,9 +169581,19 @@
           "medium",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4",
       "modelFamily": "hunyuan",
@@ -168726,9 +169689,19 @@
           "medium",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4-flash",
       "modelFamily": "hunyuan",
@@ -168836,7 +169809,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T12:31:56.381Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4-preview",
       "modelFamily": "hunyuan",
@@ -169152,7 +170128,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:06:30Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy3",
       "modelFamily": "hunyuan",
@@ -169248,9 +170227,19 @@
           "medium",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4",
       "modelFamily": "hunyuan",
@@ -169346,9 +170335,19 @@
           "medium",
           "high"
         ],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://cloud.tencent.com/document/product/1823/132252 and https://cloud.tencent.com/document/product/1823/135872 (read 2026-12-29): in a tool call keep the reasoning_content of the first answer and send it back with the tool result",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "hy4-flash",
       "modelFamily": "hunyuan",
@@ -169456,7 +170455,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:06:30Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "deprecated",
       "canonicalModelId": "hy4-preview",
       "modelFamily": "hunyuan",
@@ -178838,7 +179840,14 @@
           "confidence": "inferred"
         },
         "efforts": [],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -178911,7 +179920,14 @@
           "confidence": "inferred"
         },
         "efforts": [],
-        "continuation": "none"
+        "continuation": "plaintext",
+        "readableState": {
+          "value": "full-exposed",
+          "source": "official-doc",
+          "sourceRef": "https://docs.volcengine.com/docs/ark/deep-thinking and https://docs.volcengine.com/docs/ark/chat-api (read 2026-12-29): in a multi-turn tool call pass back reasoning_content and, where one came (delta.encrypted_content), encrypted_content. From Seed 2.0 Lite 260428 on, reasoning_content is a summary.",
+          "confidence": "declared",
+          "observedAt": "2026-12-29T16:00:00Z"
+        }
       },
       "unsupportedParameters": [],
       "status": "candidate",
@@ -182394,8 +183410,18 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -182514,8 +183540,18 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -182637,7 +183673,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -182760,7 +183799,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -182883,7 +183925,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro-ultraspeed",
       "modelFamily": "mimo",
@@ -182995,8 +184040,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -183104,8 +184159,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -183216,7 +184281,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -183328,7 +184396,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -183440,8 +184511,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -183549,8 +184630,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -183661,7 +184752,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -183773,7 +184867,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -183892,8 +184989,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -184008,8 +185115,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -184127,7 +185244,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -184246,7 +185366,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -184358,8 +185481,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -184467,8 +185600,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -184579,7 +185722,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -184691,7 +185837,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -184810,8 +185959,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -184926,8 +186085,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -185045,7 +186214,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -185164,7 +186336,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -185283,8 +186458,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -185399,8 +186584,18 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -185518,7 +186713,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -185637,7 +186835,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -185767,8 +186968,18 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-flash",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-flash takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -185894,8 +187105,18 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
-      "status": "candidate",
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
+      "status": "deprecated",
+      "successor": {
+        "value": "mimo-v2.6-pro",
+        "source": "official-doc",
+        "sourceRef": "https://mimo.mi.com/docs/zh-CN/updates/deprecate (read 2026-12-29): offline since 2026-10-21 10:00 (UTC+8); mimo-v2.6-pro takes its place",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      },
       "canonicalModelId": "mimo-v2.5-pro",
       "modelFamily": "mimo",
       "strength": "medium"
@@ -186024,7 +187245,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-flash",
       "modelFamily": "mimo",
@@ -186154,7 +187378,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro",
       "modelFamily": "mimo",
@@ -186284,7 +187511,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:52:37Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "mimo-v2.6-pro-ultraspeed",
       "modelFamily": "mimo",
@@ -187513,7 +188743,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3",
       "modelFamily": "glm",
@@ -187639,7 +188872,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flash",
       "modelFamily": "glm",
@@ -187763,7 +188999,10 @@
           "observedAt": "2026-12-23T00:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.4",
       "modelFamily": "glm",
@@ -187824,7 +189063,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -187935,7 +189177,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -188035,7 +189280,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -188106,7 +189354,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -188189,7 +189440,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -188331,7 +189585,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -188461,7 +189718,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -188577,7 +189837,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -188697,7 +189960,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "maxOutputTokens": {
         "value": 128000,
@@ -188834,7 +190100,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189059,7 +190328,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189198,7 +190470,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189340,7 +190615,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189485,7 +190763,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189630,7 +190911,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T09:04:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189775,7 +191059,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -189920,7 +191207,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "promptCache": {
         "value": {
@@ -191347,7 +192637,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3",
       "modelFamily": "glm",
@@ -191474,7 +192767,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flash",
       "modelFamily": "glm",
@@ -191598,7 +192894,10 @@
           "observedAt": "2026-12-23T00:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.4",
       "modelFamily": "glm",
@@ -191718,7 +193017,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.5-air",
       "modelFamily": "glm",
@@ -191827,7 +193129,10 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.6",
       "modelFamily": "glm",
@@ -191947,7 +193252,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.7",
       "modelFamily": "glm",
@@ -192060,7 +193368,10 @@
         "confidence": "declared",
         "observedAt": "2026-09-25T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.7-flash",
       "modelFamily": "glm",
@@ -192180,7 +193491,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-4.7-flashx",
       "modelFamily": "glm",
@@ -192300,7 +193614,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5",
       "modelFamily": "glm",
@@ -192372,7 +193689,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "reasoning": {
         "supported": {
@@ -192533,7 +193853,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.1",
       "modelFamily": "glm",
@@ -192662,7 +193985,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.2",
       "modelFamily": "glm",
@@ -192794,7 +194120,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3",
       "modelFamily": "glm",
@@ -192929,7 +194258,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flash",
       "modelFamily": "glm",
@@ -193064,7 +194396,10 @@
         "confidence": "inferred",
         "observedAt": "2026-09-25T10:16:25Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flashx",
       "modelFamily": "glm",
@@ -193199,7 +194534,10 @@
         "confidence": "inferred",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.3-flashx-legal",
       "modelFamily": "glm",
@@ -193334,7 +194672,10 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "tool_choice.any",
+        "tool_choice.tool"
+      ],
       "status": "candidate",
       "canonicalModelId": "glm-5.4",
       "modelFamily": "glm",
