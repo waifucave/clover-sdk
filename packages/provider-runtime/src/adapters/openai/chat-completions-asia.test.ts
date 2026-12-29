@@ -513,3 +513,11 @@ describe("CLOVA Studio's short default", () => {
     expect((await bodyOf("clova-studio/HCX-005"))["max_tokens"]).toBe(4096);
   });
 });
+
+// `stream_options` is on CLOVA Studio's unsupported list (same page).
+describe("CLOVA Studio's stream", () => {
+  test("is asked for without stream_options", async () => {
+    expect("stream_options" in (await bodyOf("clova-studio/HCX-005"))).toBe(false);
+    expect("stream_options" in (await bodyOf("deepseek/deepseek-flash"))).toBe(true);
+  });
+});

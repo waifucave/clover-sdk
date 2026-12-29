@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- CLOVA Studio is no longer sent `stream_options`, which it lists as unsupported.
 - CLOVA Studio is asked for the model's full answer when the host sets no limit; its own default is 512 tokens.
 - Sarvam is asked for the model's full answer when the host sets no limit; its own default is 2,048 tokens.
 - Thinking off reaches Sarvam, as the explicit `reasoning_effort: null` it documents.

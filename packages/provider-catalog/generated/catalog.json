@@ -53686,7 +53686,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "stream_options"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 128000,
@@ -53747,7 +53749,9 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
-      "unsupportedParameters": [],
+      "unsupportedParameters": [
+        "stream_options"
+      ],
       "status": "candidate",
       "contextWindow": {
         "value": 128000,
