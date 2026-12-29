@@ -350,6 +350,10 @@ describe("2026-12-23 refresh", () => {
     expect([successorOf(catalog, "xai/grok-4.7"), successorOf(catalog, "xai/none")]).toEqual([undefined, undefined]);
   });
 
+  test("Meta's removed contributor models name the model to switch to (https://dev.meta.ai/docs/pricing, read 2026-12-29)", () => {
+    for (const version of ["1.2", "1.3"]) expect(successorOf(catalog, `meta/muse-spark-${version}-contributor`)?.key).toBe(`meta/muse-spark-${version}`);
+  });
+
   test("a model with an announced end is served until that day, and has its successor from then on, whatever the catalog's age", () => {
     const on = (key: string, day: string) => [modelEnded(row(key), new Date(`${day}T12:00:00Z`)), successorOf(catalog, key, new Date(`${day}T12:00:00Z`))?.key];
     expect(row("openai/gpt-4o").status).toBe("candidate");

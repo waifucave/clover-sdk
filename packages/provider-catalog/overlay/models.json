@@ -74732,7 +74732,14 @@
         "observedAt": "2026-09-25T10:38:08Z"
       },
       "unsupportedParameters": [],
-      "status": "deprecated"
+      "status": "deprecated",
+      "successor": {
+        "value": "muse-spark-1.3",
+        "source": "official-doc",
+        "sourceRef": "https://dev.meta.ai/docs/pricing (read 2026-12-29): the contributor models were removed on December 16, 2026; \"Switch to `muse-spark-1.3` or `muse-spark-1.2`\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      }
     },
     {
       "key": "meta/muse-spark-1.2",
@@ -74943,7 +74950,14 @@
         "observedAt": "2026-09-25T10:38:08Z"
       },
       "unsupportedParameters": [],
-      "status": "deprecated"
+      "status": "deprecated",
+      "successor": {
+        "value": "muse-spark-1.2",
+        "source": "official-doc",
+        "sourceRef": "https://dev.meta.ai/docs/pricing (read 2026-12-29): the contributor models were removed on December 16, 2026; \"Switch to `muse-spark-1.3` or `muse-spark-1.2`\"",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T00:00:00Z"
+      }
     },
     {
       "key": "meta/muse-spark-1.1",
