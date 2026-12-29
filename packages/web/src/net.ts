@@ -639,7 +639,7 @@ function wholeBytes(value: number | undefined, fallback: number): number {
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** A caller's wait in milliseconds: positive, and no longer than a timer holds. */
-function timerMs(value: number | undefined, fallback: number): number {
+export function timerMs(value: number | undefined, fallback: number): number {
   return Math.min(positive(value, fallback), MAX_TIMER_MS);
 }
 

@@ -184,6 +184,17 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
       assert.ok(allowed.ok && allowed.text === "cached");
     });
 
+    test("a cache that never answers is waited for no longer than timeoutMs or the signal", async () => {
+      const never = { get: () => new Promise<undefined>(() => {}), set: () => new Promise<void>(() => {}) };
+      const late = new Promise<"still waiting">((resolve) => setTimeout(() => resolve("still waiting"), 3_000));
+      const page = await Promise.race([fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache: never, timeoutMs: 300 })), late]);
+      assert.ok(page !== "still waiting" && page.ok && !page.fromCache);
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 100);
+      const stopped = await Promise.race([fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache: never, signal: controller.signal })), late]);
+      assert.ok(stopped !== "still waiting" && !stopped.ok && stopped.code === "aborted");
+    });
+
     test("a cache that throws is a miss, never an error", async () => {
       const cache = { get: () => Promise.reject(new Error("down")), set: () => { throw new Error("down"); } };
       const page = await fetchWebPage(`https://public.test:${server.port}/json`, opts({ cache }));
