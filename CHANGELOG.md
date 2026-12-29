@@ -73,6 +73,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Plugins: changes asked for together in one process (several `installPlugin` calls at once) run one after another, and all of them hold. Only the last one stayed.
 - The advisor tool answers with an error result when its reviewer has not answered within ten minutes (`timeoutMs` of the handler sets another limit), and the reviewer's request is stopped. It waited forever.
 - `query()`: options over 100 KB (a long system prompt) start the runtime: they travel in a file only its owner can read, which the runtime removes once it has read it. Linux takes no single argument over 128 KB, and the start failed. A host's own `spawnClaudeCodeProcess` is handed `--config-json` as before.
+- `query()`: a control call made before the first read (`setModel()`, `setPermissionMode()`, `interrupt()` and others) settles: it takes effect, or is refused when the runtime is gone. It waited until somebody read.
 
 ## 0.0.164
 
