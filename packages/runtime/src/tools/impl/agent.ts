@@ -33,7 +33,7 @@ import { resolveForegroundBackground, resolveWorkspaceTrust } from "../../subage
 import { renderAgentNotification } from "../../subagents/notification-queue.ts";
 import { resolveForkSubagentEnabled } from "../../subagents/builtin-agents.ts";
 import { hasGitRoot } from "../../subagents/git-root.ts";
-import type { ChildHandle, ChildResult, ChildSessionRecord, ChildTaskProgress, SpawnChildRequest } from "../../subagents/child-handle.ts";
+import type { ChildHandle, ChildResult, ChildSessionRecord, ChildTaskProgress, ResumedRun, SpawnChildRequest } from "../../subagents/child-handle.ts";
 
 // ONE PRODUCER for the name (P6.6): `provider/slots.ts` declares it, `descriptors/agent.ts`
 // registers under it, engine.ts recognises the descriptor by it, and this executor replaces the
@@ -67,7 +67,7 @@ function toWireUsage(usage: ChildResult["usage"]): { total_tokens: number; tool_
 // SAME frame shape; only `is_backgrounded` (and whether a background_tasks_changed follows) differs.
 // `spawn_depth` is omitted only for a hand-built ChildHandle whose record never went through the
 // real spawn path (every impl/*.test.ts fixture that constructs one directly).
-function emitAgentTaskStarted(ctx: ToolExecutionContext, taskId: string, parentToolUseId: string, description: string, subagentType: string | undefined, isBackgrounded: boolean, spawnDepth: number | undefined, prompt: string): void {
+function emitAgentTaskStarted(ctx: AgentTaskContext, taskId: string, parentToolUseId: string, description: string, subagentType: string | undefined, isBackgrounded: boolean, spawnDepth: number | undefined, prompt: string): void {
   ctx.emitFrame({
     type: "system",
     subtype: "task_started",
@@ -91,7 +91,7 @@ function emitAgentTaskStarted(ctx: ToolExecutionContext, taskId: string, parentT
 // Contract §8: `description` is the child's most recent recorded tool call's ACTIVITY text
 // (`progress.activity`, computed by child-engine.ts from that call's input), falling back to the task
 // description only when that tool has none.
-function emitAgentTaskProgress(ctx: ToolExecutionContext, taskId: string, parentToolUseId: string, description: string, subagentType: string | undefined, progress: ChildTaskProgress): void {
+function emitAgentTaskProgress(ctx: AgentTaskContext, taskId: string, parentToolUseId: string, description: string, subagentType: string | undefined, progress: ChildTaskProgress): void {
   ctx.emitFrame({
     type: "system",
     subtype: "task_progress",
@@ -209,13 +209,16 @@ function writeAgentTaskStub(outputPath: string, handle: ChildHandle): void {
   }
 }
 
+/** The part of a tool call's context an agent's task row needs; a resumed run has no Agent call of its own to take it from. */
+export type AgentTaskContext = Pick<ToolExecutionContext, "sessionId" | "emitFrame" | "agentId">;
+
 // Task-frames parity: the ONE registration door for an agent task, foreground and background alike
 // (they differ only in `isBackgrounded`, per finalizeAgentTask's own header) -- allocates the task
 // id/output path, registers it in the shared registry with a stop callback, writes the initial stub
 // (so a real `.output` file exists at the SAME path the eventual notification names -- "a foreground
 // agent needs an output file like a background one"), and emits `task_started`.
 function registerAgentTask(
-  ctx: ToolExecutionContext,
+  ctx: AgentTaskContext,
   handle: ChildHandle,
   description: string,
   prompt: string,
@@ -326,8 +329,8 @@ function backgroundLaunchResult(args: { agentId: string; taskId: string; descrip
 // spawn's own `onSpawned`, or by the fallback below). Mirrors bash.ts's own completion.then pattern.
 // Per the seam-contracts-p4.test.ts fixture's own pinned behavior, result() resolves exactly once
 // and never rejects -- the onRejected branch is defense-in-depth only.
-function finishBackgroundAgentTaskLater(handle: ChildHandle, ctx: ToolExecutionContext, taskId: string, parentToolUseId: string, outputPath: string): void {
-  handle.result().then(
+function finishBackgroundAgentTaskLater(handle: ChildHandle, ctx: AgentTaskContext, taskId: string, parentToolUseId: string, outputPath: string, settled: Promise<ChildResult> = handle.result()): void {
+  settled.then(
     (result) => {
       // A TaskStop that already finalized this row (its own `updateTask` call) gets here first when
       // `handle.stop()`'s own settle resolves `result()` -- the guard avoids a redundant stub-append
@@ -340,13 +343,7 @@ function finishBackgroundAgentTaskLater(handle: ChildHandle, ctx: ToolExecutionC
       }
       finalizeAgentTask(taskId, parentToolUseId, outputPath, result);
       try {
-        ctx.emitFrame({
-          type: "system",
-          subtype: "background_tasks_changed",
-          tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
-          uuid: randomUUID(),
-          session_id: ctx.sessionId,
-        });
+        announceRunningTasks(ctx);
       } catch {
         /* a torn-down session's emitFrame may throw; the registry's own state and the .output stub are still correct */
       }
@@ -356,6 +353,37 @@ function finishBackgroundAgentTaskLater(handle: ChildHandle, ctx: ToolExecutionC
       finalizeAgentTask(taskId, parentToolUseId, outputPath, { status: "failed", content: `subagent ${handle.record.id}: result() rejected unexpectedly` });
     },
   );
+}
+
+function announceRunningTasks(ctx: AgentTaskContext): void {
+  ctx.emitFrame({
+    type: "system",
+    subtype: "background_tasks_changed",
+    tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
+    uuid: randomUUID(),
+    session_id: ctx.sessionId,
+  });
+}
+
+/**
+ * A finished agent runs again on a message (SendMessage). A task reports once and then is settled, so each resumed run
+ * is a background task of its own, with a new id: it is listed, stopped and waited for like the first, and its report
+ * reaches the agent that started the child (the main conversation once that one is gone) in the same document.
+ */
+export function trackResumedAgent(ctx: AgentTaskContext, handle: ChildHandle, run: { description: string; prompt: string; subagentType?: string }): ResumedRun {
+  const parentToolUseId = handle.record.parentToolUseId;
+  const { taskId, outputPath } = registerAgentTask(ctx, handle, run.description, run.prompt, run.subagentType, parentToolUseId, true);
+  announceRunningTasks(ctx);
+  let settle!: (result: ChildResult) => void;
+  finishBackgroundAgentTaskLater(handle, ctx, taskId, parentToolUseId, outputPath, new Promise<ChildResult>((resolve) => { settle = resolve; }));
+  return {
+    taskId,
+    settled: settle,
+    onProgress: (progress) => {
+      if (getTask(taskId)?.status !== "running") return;
+      emitAgentTaskProgress(ctx, taskId, parentToolUseId, run.description, run.subagentType, progress);
+    },
+  };
 }
 
 export const agentExecutor: ToolExecutor = {
@@ -524,15 +552,7 @@ export const agentExecutor: ToolExecutor = {
         const registered = registerAgentTask(ctx, handle, description, prompt, subagentType, parentToolUseId, fgbg.background);
         taskId = registered.taskId;
         outputPath = registered.outputPath;
-        if (fgbg.background) {
-          ctx.emitFrame({
-            type: "system",
-            subtype: "background_tasks_changed",
-            tasks: listRunningTasks().map(toBackgroundTasksChangedEntry),
-            uuid: randomUUID(),
-            session_id: ctx.sessionId,
-          });
-        }
+        if (fgbg.background) announceRunningTasks(ctx);
       } catch (err) {
         registrationError = { error: err };
       }
@@ -541,6 +561,7 @@ export const agentExecutor: ToolExecutor = {
     const req: SpawnChildRequest = {
       parentToolUseId,
       prompt,
+      description,
       runInBackground: fgbg.background,
       ...(definition !== undefined ? { definition } : {}),
       ...(isFork ? { fork: true as const } : {}),

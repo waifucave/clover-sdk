@@ -162,9 +162,9 @@ function usageBlock(usage: NotificationUsage): string {
   return `<tokens>${usage.totalTokens}</tokens>\n<tool_uses>${usage.toolUses}</tool_uses>\n<took>${durationWords(usage.durationMs)}</took>`;
 }
 
-/** The note every agent notification carries: the task can notify again, and SendMessage resumes it. */
+/** The note every agent notification carries: SendMessage resumes the agent, and that run is a task of its own. */
 const AGENT_RESUME_NOTE =
-  "<note>This task-id may report again when the agent and its background work stop. Resume with SendMessage using the launch’s agentId.</note>";
+  "<note>Resume with SendMessage using the launch’s agentId: the resumed run reports again, under a task-id of its own.</note>";
 
 export interface NotificationUsage {
   totalTokens: number;

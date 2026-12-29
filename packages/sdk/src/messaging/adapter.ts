@@ -53,7 +53,8 @@ export interface ListedRuntimeObject {
 export type DeliveryOutcome =
   | { status: "delivered"; messageId: string }
   | { status: "queued"; messageId: string }
-  | { status: "resumed_and_delivered"; messageId: string }
+  /** `taskId`: the task the resumed run is, where the runtime follows it as one (TaskStop and TaskOutput take it). */
+  | { status: "resumed_and_delivered"; messageId: string; taskId?: string }
   | { status: "held"; messageId: string; reason: string }
   | { status: "subscribed"; messageId: string }
   | { status: "delivery_uncertain"; messageId: string; deliveryMayHaveOccurred: true; reason: string }

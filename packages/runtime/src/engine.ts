@@ -170,7 +170,7 @@ import type { HostCredentialChannel } from "./provider/host-credentials.ts";
 import { bindRestoredChildren, drainRestoredChildren } from "./subagents/restore.ts";
 import { resolveRealTarget } from "./permissions/paths.ts";
 import { liveSandboxes } from "./subagents/live-sandbox.ts";
-import { getChildEngineFactory, transformChildFrame, type ChildHandle, type ChildEngineDeps, type ChildInheritance, type ParentMcpState, type ParentRuleMirror, type SpawnChildRequest } from "./subagents/child-handle.ts";
+import { getChildEngineFactory, transformChildFrame, type ChildHandle, type ChildSessionRecord, type ChildEngineDeps, type ChildInheritance, type ParentMcpState, type ParentRuleMirror, type SpawnChildRequest } from "./subagents/child-handle.ts";
 // Phase 4 Task 8: the process-level default messaging runtime Lane D's three tool executors read --
 // see that function's own header for why it is process-level and why the roster is contributed
 // per-run rather than the runtime being rebuilt per-run.
@@ -384,6 +384,7 @@ import { configureBackgroundTaskRoot } from "./tools/background-tasks.ts";
 // Task-frames parity (2026-09-17 contract §7): the ONE read this hook needs to tell a foreground
 // task's own notification apart from a background one -- see the `emitFrame` closure below for why.
 import { stopOwnTask } from "./tools/impl/task-stop.ts";
+import { trackResumedAgent } from "./tools/impl/agent.ts";
 import { HOST_RUN_COMMAND_SUBTYPE, HostRunCommandRefusal, hostCallTellsModel, parseHostRunCommand, runHostCommand, type HostRunCommandDeps, type HostRunCommandRequest } from "./tools/host-run-command.ts";
 import { dependsOnWorkingFolder, notRunFolderGone } from "./tools/working-folder.ts";
 import { getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, listRunningTasks, toBackgroundTasksChangedEntry } from "./tools/impl/background-task-runtime.ts";
@@ -3886,6 +3887,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         const forwarded = transformChildFrame(frame, correlation, config.forwardSubagentText === true);
         if (forwarded !== null) output.write(forwarded);
       },
+      onChildResumed: (handle, prompt) => {
+        const request = handle.record.execution?.request;
+        const subagentType = childDescriptions.get(handle.record.id)?.subagentType ?? request?.agentType;
+        return trackResumedAgent(
+          { sessionId: config.sessionId, emitFrame: emitToolFrame, ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) },
+          handle,
+          { description: childDescriptions.get(handle.record.id)?.description ?? describeRestoredChild(handle.record), prompt, ...(subagentType !== undefined ? { subagentType } : {}) },
+        );
+      },
       // Phase 4 Task 8 (rider 19, RULING P4-I): see childResponseHandlers' own declaration.
       registerChildResponseHandler: (handle: (frame: ControlResponseFrame) => boolean): (() => void) => {
         childResponseHandlers.push(handle);
@@ -3993,6 +4003,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // The session's live sandbox settings, so a child started later (and one running) reads the host's current write roots.
       getParentSandbox: () => sessionSandbox as never,
     });
+  }
+  /** What each child this run spawned was started for, by agent id. */
+  const childDescriptions = new Map<string, { description: string; subagentType?: string }>();
+  /** A child restored from the store: its record does not hold the description, the Agent call that started it does, while the history still has that call. */
+  function describeRestoredChild(record: ChildSessionRecord): string {
+    for (const message of messages) {
+      if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
+      const call = message.content.find((b) => b.type === "tool_use" && b.id === record.parentToolUseId);
+      const description = call !== undefined ? (call as { input?: { description?: unknown } }).input?.description : undefined;
+      if (typeof description === "string") return description;
+    }
+    return record.execution?.request.name ?? record.id;
   }
   const childRoster: ChildHandle[] = [...(opts.restoredChildren ?? [])];
   let childContextEnding = false;
@@ -5195,6 +5217,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           const inheritance = buildChildInheritance(req);
           const handle = await deps.spawn(req, inheritance);
           childRoster.push(handle);
+          if (req.description !== undefined) childDescriptions.set(handle.record.id, { description: req.description, ...(req.agentType !== undefined ? { subagentType: req.agentType } : {}) });
           // Fix wave (I5): a BACKGROUND child deliberately outlives the call that spawned it (it is
           // tracked by the background-task registry and reachable by TaskStop); a FOREGROUND child
           // is owned by this turn, so an interrupt must take it down with the call that was
