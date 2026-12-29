@@ -549,6 +549,10 @@ function thinkingFields(thinking: TurnRequest["thinking"], descriptor: WinterMod
     throw refuse(THINKING_ENABLED_NEEDS_BUDGET);
   }
   if (thinking.type === "enabled") return { type: "enabled", budget_tokens: thinking.budgetTokens };
+  // Claude Opus 4.5 and earlier take a budget only, and their rows say so.
+  if (descriptor?.unsupportedParameters.includes("thinking.type.adaptive")) {
+    throw refuse(`model "${descriptor.key}" lists "thinking.type.adaptive" in its unsupportedParameters, so an explicit adaptive thinking request is refused before the request rather than sent and rejected upstream`);
+  }
   return { type: "adaptive" };
 }
 
