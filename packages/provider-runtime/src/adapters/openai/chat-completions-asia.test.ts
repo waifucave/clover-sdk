@@ -539,12 +539,13 @@ describe("Ant Ling's retirements", () => {
   const row = (id: string) => catalog.models.find((m) => m.key === `ant-ling/${id}`)!;
   test("the 2.6 models, retired on 15 November, are ended and name their replacement", () => {
     for (const id of ["Ling-2.6-1T", "Ring-2.6-1T", "Ling-2.6-flash"]) {
-      expect([id, modelEnded(row(id)), successorOf(catalog, `ant-ling/${id}`)?.upstreamId]).toEqual([id, true, "Ling-3.1-flash"]);
+      expect([id, modelEnded(row(id)), successorOf(catalog, `ant-ling/${id}`)?.upstreamId]).toEqual([id, true, "Ling-3.3-flash"]);
     }
   });
-  test("the 3.0 Flash models end on 31 December", () => {
-    for (const id of ["Ling-3.0-flash", "Ling-3.0-flash-VL"]) {
-      expect([id, modelEnded(row(id), new Date("2026-12-30T00:00:00Z")), modelEnded(row(id), new Date("2027-01-01T00:00:00Z"))]).toEqual([id, false, true]);
+  test("the 3.0 Flash models end on 31 December, each with the model the page names", () => {
+    for (const [id, to] of [["Ling-3.0-flash", "Ling-3.3-flash"], ["Ling-3.0-flash-VL", "Ling-3.2-flash"]] as const) {
+      const after = new Date("2027-01-01T00:00:00Z");
+      expect([id, modelEnded(row(id), new Date("2026-12-30T00:00:00Z")), modelEnded(row(id), after), successorOf(catalog, `ant-ling/${id}`, after)?.upstreamId]).toEqual([id, false, true, to]);
     }
   });
 });

@@ -88568,11 +88568,11 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "successor": {
-        "value": "Ling-3.1-flash",
+        "value": "Ling-3.3-flash",
         "source": "official-doc",
-        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.3-flash",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-12-29T19:00:00Z"
       }
     },
     {
@@ -88638,11 +88638,11 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "successor": {
-        "value": "Ling-3.1-flash",
+        "value": "Ling-3.3-flash",
         "source": "official-doc",
-        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.3-flash",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-12-29T19:00:00Z"
       }
     },
     {
@@ -88719,11 +88719,11 @@
         "observedAt": "2026-09-27T00:00:00Z"
       },
       "successor": {
-        "value": "Ling-3.1-flash",
+        "value": "Ling-3.3-flash",
         "source": "official-doc",
-        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): Ling-3.1-flash is the named replacement",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.3-flash",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-12-29T19:00:00Z"
       }
     },
     {
@@ -148695,6 +148695,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): scheduled for retirement on 2026-12-31 00:00 (UTC+8)",
         "confidence": "declared",
         "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.2-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.2-flash",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
       }
     },
     {
@@ -148783,6 +148790,13 @@
         "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): scheduled for retirement on 2026-12-31 00:00 (UTC+8)",
         "confidence": "declared",
         "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "successor": {
+        "value": "Ling-3.3-flash",
+        "source": "official-doc",
+        "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation and .../zh-CN/docs/models/deprecation (read 2026-12-29): the replacement is Ling-3.3-flash",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
       }
     },
     {
