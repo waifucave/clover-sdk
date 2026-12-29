@@ -35,6 +35,7 @@
 // now an `SdkError` whose `code` is a STRING `SdkErrorCode` -- the HTTP status moved off `.code` onto
 // `SdkHttpError.status`. `classifyConnectError` below is where that move is absorbed.
 import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { Client, InsufficientScopeError, ProtocolError, ProtocolErrorCode, SdkError, SdkErrorCode, SdkHttpError, SseError, UnauthorizedError, UnsupportedProtocolVersionError, type AuthProvider, type Transport, type VersionNegotiationMode } from "@modelcontextprotocol/client";
 import type { McpServerConfigForProcessTransport, McpVersionNegotiation } from "@waifucave/clover-agent-sdk";
 import { buildStdioTransport, WinterStdioTransport } from "./transports/stdio.ts";
@@ -801,8 +802,17 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
 
 function spawnFailureHint(config: { command: string; args?: readonly string[] }, cwd: string | undefined): string {
   if (cwd !== undefined && !existsSync(cwd)) return `\nThe folder the server is started in does not exist: ${cwd}`;
-  if (/\s/.test(config.command.trim()) && (config.args ?? []).length === 0) return `\nThe whole "command" is taken as the program's name; put the program in "command" and its arguments in "args".`;
-  return "";
+  const command = config.command.trim();
+  if (!/\s/.test(command) || (config.args ?? []).length > 0) return "";
+  // A space may stand before an argument or inside the program's own path. It is an argument's when what
+  // comes before it is a program; it is the path's when the words before it, or the folder, say so.
+  const first = command.split(/\s/, 1)[0]!;
+  const isPath = (text: string): boolean => /[\\/]/.test(text);
+  const inFolder = (path: string): string => resolve(cwd ?? "", path);
+  if (!(isPath(first) ? existsSync(inFolder(first)) : Bun.which(first) !== null) && isPath(command) && (isPath(first) || existsSync(dirname(inFolder(command))))) {
+    return existsSync(inFolder(command)) ? "" : `\nNo program was found at ${command}`;
+  }
+  return `\nThe whole "command" is taken as the program's name; put the program in "command" and its arguments in "args".`;
 }
 
 function boundedPreflight(auth: McpSessionAuthProvider, timeoutMs: number): Promise<void> {

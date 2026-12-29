@@ -1,7 +1,7 @@
 // What a stdio MCP server does on a bad day, against a real spawned process (the hand-written
 // transports/__fixtures__/mishap-server.mjs), through the lifecycle a session uses.
 import { describe, test, expect } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getRegisteredTool, type ToolExecutionContext, type ToolResultPayload } from "../tools/registry.ts";
@@ -139,7 +139,24 @@ describe("a stdio MCP server that cannot be started", () => {
   }
 
   test("a command written with its arguments in one string is failed with where the arguments go", async () => {
-    expect(await failureOf({ command: "example-mcp-server --stdio" }, process.cwd())).toContain('put the program in "command" and its arguments in "args"');
+    const hint = 'put the program in "command" and its arguments in "args"';
+    expect(await failureOf({ command: "example-mcp-server --stdio" }, process.cwd())).toContain(hint);
+    expect(await failureOf({ command: "/bin/sh ./server.sh" }, process.cwd())).toContain(hint);
+    expect(await failureOf({ command: "sh ./server.sh" }, process.cwd())).toContain(hint);
+  }, TEST_MS);
+
+  test("a missing program whose path has a space in it is failed with that path, and nothing about arguments", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mcp mishap "));
+    try {
+      mkdirSync(join(dir, "My Servers"));
+      for (const command of [join(dir, "example-server"), "/no-such-folder/My Servers/example-server", "My Servers/example-server"]) {
+        const failure = await failureOf({ command }, dir);
+        expect(failure).toContain(`No program was found at ${command}`);
+        expect(failure).not.toContain("arguments");
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, TEST_MS);
 
   test("a server whose starting folder is gone is failed with that folder named", async () => {
