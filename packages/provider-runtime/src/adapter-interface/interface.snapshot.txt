@@ -464,6 +464,7 @@ export interface ProviderError {
     retryable: boolean;
     contextOverflow?: true;
     imageOverflow?: true;
+    mayFallBack?: true;
 }
 
 // packages/provider-runtime/src/types.ts ProviderErrorCode
