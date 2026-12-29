@@ -2876,7 +2876,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // override, and a host that asked for a mode must get it. The file's value has already been through
   // the pinned `filterEscalatingDefaultMode` in the wiring, so a repo-committed `bypassPermissions`
   // can never arrive here at all.
-  const initialMode = assertKnownPermissionMode(config.permissionMode ?? settingsRules?.defaultMode);
+  // A file can come from a newer runtime. Only an unknown file default falls
+  // back to plan, the strictest prompting mode. Explicit options stay strict.
+  const savedMode = settingsRules?.defaultMode;
+  const unknownSavedMode = config.permissionMode === undefined && savedMode !== undefined && !isPermissionMode(savedMode);
+  const initialMode = unknownSavedMode ? "plan" : assertKnownPermissionMode(config.permissionMode ?? savedMode);
   // Task 8 (P3 close-out, "Baseline read denial" MUST; WS-12 §2 / D6): the sole baseline read
   // denial -- `~/.winter/run` -- enforced at the TOOL-FENCE layer (the standing evaluator's own
   // Read-deny machinery, WS-07 §3.1), independent of whether a call ever reaches the OS sandbox at
@@ -6570,6 +6574,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
     if (ruleNoticesStarted) return;
     ruleNoticesStarted = true;
+    if (unknownSavedMode) {
+      const content = `The saved permission mode ${JSON.stringify(savedMode)} is unknown, so this session started in plan mode.`;
+      output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } });
+    }
     sayRuleNotices();
     // Command hooks with no shell to run in (Windows, none named by the host): said once, after the first init; each such hook fails with the same sentence.
     if (hookShellMissing) {

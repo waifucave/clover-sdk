@@ -1455,6 +1455,30 @@ describe("NEW-3: a user-tier bypass defaultMode degrades with a warning instead 
     return { frames, code };
   }
 
+  test("an unknown saved default starts in plan mode, warns once and leaves settings intact", async () => {
+    const saved = "newer-mode";
+    writeSettings(home, { permissions: { defaultMode: saved, ask: ["Bash(npm test)"] } });
+    const path = join(home, "settings.json");
+    const before = readFileSync(path, "utf8");
+    const out = await runOnce({});
+    expect(out.code).toBe(0);
+    const messages = out.frames.flatMap(f => f.type === "data" ? [f.message as SdkMessage] : []);
+    expect(messages.find(m => m.type === "system" && m.subtype === "init")).toMatchObject({ permissionMode: "plan" });
+    const warnings = messages.filter(m => m.type === "system" && m.subtype === "informational" && m.level === "warning");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ content: 'The saved permission mode "newer-mode" is unknown, so this session started in plan mode.' });
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  test("a known explicit mode still takes precedence over an unknown saved default", async () => {
+    writeSettings(home, { permissions: { defaultMode: "newer-mode" } });
+    const out = await runOnce({ permissionMode: "acceptEdits" });
+    expect(out.code).toBe(0);
+    const messages = out.frames.flatMap(f => f.type === "data" ? [f.message as SdkMessage] : []);
+    expect(messages.find(m => m.type === "system" && m.subtype === "init")).toMatchObject({ permissionMode: "acceptEdits" });
+    expect(JSON.stringify(messages)).not.toContain("newer-mode");
+  });
+
   test("the session STARTS, reports the reason, and runs in the default mode", async () => {
     writeSettings(home, { permissions: { defaultMode: "bypassPermissions" } });
     const out = await runOnce({});
