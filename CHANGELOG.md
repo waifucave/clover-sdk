@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- Compaction keeps the conversation intact when a model refuses, pauses or cuts off a summary.
 - A provider cancellation ends the turn as interrupted, leaving partial output and calls out of the conversation.
 - The first stop ends a response. Late events can no longer replace a refusal with a tool call.
 - A stream that ends without a stop reports an incomplete response and never runs its tool calls.
