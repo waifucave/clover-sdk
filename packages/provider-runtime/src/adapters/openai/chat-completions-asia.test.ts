@@ -719,3 +719,11 @@ describe("InternLM's current address", () => {
     }
   });
 });
+
+// 3.3 Flash takes 3.0 Flash's place on 31 December. No page says whether it takes `thinking`, so none is sent, and a
+// session that asks for it is not refused.
+describe("Ling 3.3 Flash and a thinking request", () => {
+  test("goes through, on or off, with no switch sent", async () => {
+    expect([(await bodyOf("ant-ling/Ling-3.3-flash", ON))["thinking"], (await bodyOf("ant-ling/Ling-3.3-flash", OFF))["thinking"]]).toEqual([undefined, undefined]);
+  });
+});

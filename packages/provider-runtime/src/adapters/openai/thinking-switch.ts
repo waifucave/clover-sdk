@@ -76,6 +76,8 @@ const ALWAYS_THINKS: ReadonlyArray<[providers: RegExp, models: RegExp]> = [
   [/^moonshot/, /^kimi-k2\.7/],
   [/^minimax/, /^MiniMax-M(2|4|3\.1)/],
   [/^(alibaba|qwen-cloud)/, /^qwen3\.8-2\.4t/],
+  // No page says whether it takes a switch: "on" is accepted and nothing is sent.
+  [/^ant-ling$/, /^Ling-3\.3/],
 ];
 
 function ruleFor(providerId: string, descriptor: WinterModelDescriptor | undefined): SwitchRule | undefined {

@@ -148564,7 +148564,18 @@
         "observedAt": "2026-12-29T18:00:00Z"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "reasoning": {
+        "supported": {
+          "value": true,
+          "source": "official-doc",
+          "sourceRef": "https://developer.ant-ling.com/en/docs/models/deprecation (read 2026-12-29): the named replacement for the hybrid reasoning models Ling-3.0-flash and Ling-2.6-1T. No page states whether it takes thinking.type, so none is sent",
+          "confidence": "inferred",
+          "observedAt": "2026-12-29T19:00:00Z"
+        },
+        "efforts": [],
+        "continuation": "none"
+      }
     },
     {
       "key": "ant-ling/Ling-3.2-flash",

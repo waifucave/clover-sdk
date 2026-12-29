@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- A session that asks Ling 3.3 Flash to think is no longer refused.
 - InternLM's current API address closes on 26 January 2027, and its Intern-S2 rows say they end then; InternVL 3.5, forwarded to Intern-S2 since November, is marked ended.
 - Ant Ling's retired 2.6 models and retiring 3.0 Flash models name the replacements its page lists now (3.3 Flash, and 3.2 Flash for the VL model).
 - Alibaba Model Studio US (Virginia) (`alibaba-us`) is offered: the user gives the workspace's own address, and models are discovered. It has no prices yet.
