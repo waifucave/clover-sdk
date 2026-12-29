@@ -1,4 +1,5 @@
 // `fetchWebPage` -- a fetch, read as a page: HTML converted to markdown, text decoded, binary flagged.
+import { decodeFetchedText } from "./text.ts";
 import { convertFetchedHtmlPage, cutText, WEB_FETCH_HTML_TRUNCATION_NOTICE, type HtmlAnchor } from "./html.ts";
 import { MAX_URL_LENGTH } from "./url.ts";
 import { checkHostAllowed, fetchWebResource, timerMs, WEB_FETCH_TIMEOUT_MS, type WebFetchFailure, type WebFetchOptions } from "./net.ts";
@@ -195,13 +196,13 @@ export async function fetchWebPage(url: string | URL, options: FetchWebPageOptio
   let links: WebPageLink[] | undefined;
   let truncated = fetched.truncated;
   if (kind === "html") {
-    const converted = await convertFetchedHtmlPage(new TextDecoder("utf-8", { fatal: false }).decode(fetched.body));
+    const converted = await convertFetchedHtmlPage(decodeFetchedText(fetched.body, fetched.contentType, true));
     text = converted.text;
     if (converted.title !== undefined) title = cutText(converted.title, WEB_PAGE_TITLE_MAX_CHARACTERS).trim();
     links = linksFrom(converted.anchors, fetched.finalUrl);
     if (text.endsWith(WEB_FETCH_HTML_TRUNCATION_NOTICE)) truncated = true;
   } else if (kind === "text") {
-    text = new TextDecoder("utf-8", { fatal: false }).decode(fetched.body);
+    text = decodeFetchedText(fetched.body, fetched.contentType, false);
   }
   const page: WebPage = {
     ok: true,

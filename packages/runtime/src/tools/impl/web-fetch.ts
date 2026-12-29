@@ -44,7 +44,7 @@ import { classifyHostname, classifyHostnameLexically, stripIpv6Brackets, UNRESOL
 import { isPreapprovedUrl } from "../../web/preapproved-hosts.ts";
 import { FETCHABLE_TARGET_SHAPE } from "../../web/fetchable-url.ts";
 import { convertFetchedHtml } from "./_web-fetch-html.ts";
-import { classifyContentType, webFetchDigestPrompt, WEB_FETCH_PERMISSIVE_GUIDELINES as PERMISSIVE_GUIDELINES, WEB_FETCH_STRICT_GUIDELINES as STRICT_GUIDELINES } from "@waifucave/clover-web";
+import { classifyContentType, decodeFetchedText, webFetchDigestPrompt, WEB_FETCH_PERMISSIVE_GUIDELINES as PERMISSIVE_GUIDELINES, WEB_FETCH_STRICT_GUIDELINES as STRICT_GUIDELINES } from "@waifucave/clover-web";
 import { webFetchCache, WebFetchCache, type WebFetchCacheEntry } from "./_web-fetch-cache.ts";
 import { defaultResolveHost, parseFailureMessage, performWebFetch, WEB_FETCH_TIMEOUT_MS, type NormalizedPrivateAddressPolicy, type WebFetchNetDeps } from "./_web-fetch-net.ts";
 import { INNER_MODEL_BUDGET_EXCEEDED_DETAIL, runInnerModel, type InnerModelFailureCode } from "./_inner-model.ts";
@@ -497,12 +497,12 @@ export function createWebFetchExecutor(deps: WebFetchExecutorDeps = {}): ToolExe
 
       const kind = classifyContentType(outcome.contentType);
       if (kind === "html") {
-        const html = new TextDecoder("utf-8", { fatal: false }).decode(outcome.body);
+        const html = decodeFetchedText(outcome.body, outcome.contentType, true);
         // The page's own icon, read from the HTML already in hand -- never a second request.
         iconUrl = pageIconUrl(html, outcome.finalUrl);
         content = await convertFetchedHtml(html);
       } else if (kind === "text") {
-        content = new TextDecoder("utf-8", { fatal: false }).decode(outcome.body);
+        content = decodeFetchedText(outcome.body, outcome.contentType, false);
         iconUrl = pageIconUrl("", outcome.finalUrl); // no markup to declare one: the origin's /favicon.ico
       } else {
         const savedPath = await saveBinaryToTemp(ctx, originalUrl, outcome.body);
