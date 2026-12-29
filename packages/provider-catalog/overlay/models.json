@@ -96844,7 +96844,118 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "endsOn": {
+        "value": "2027-01-26",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): the existing API entry point is discontinued on 2027-01-26; the service moves to InternLM Discovery Scientific Models (https://discovery.intern-ai.org.cn/token-plan/home?tabIndex=0, a sign-up page; no API address is given)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
+      }
+    },
+    {
+      "key": "internlm/internvl3.5-latest",
+      "providerId": "internlm",
+      "upstreamId": "internvl3.5-latest",
+      "displayName": "InternVL3.5 Latest",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/internlm/index.ts#internvl3.5-latest",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "open-sse/config/providers/registry/internlm/index.ts#internvl3.5-latest — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "toolCalling": {
+        "value": "none",
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/internlm/index.ts#internvl3.5-latest",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "nativeTools": {
+        "value": false,
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/internlm/index.ts#internvl3.5-latest",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "unsupportedParameters": [],
+      "status": "deprecated",
+      "$comment": "2026-12-29: the upstream-extracted row verbatim (the overlay replaces a row, it never merges one), plus the maker's notice about this address.",
+      "successor": {
+        "value": "intern-s2",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): from 2026-11-09 requests to other model ids are routed to Intern-S2",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
+      }
+    },
+    {
+      "key": "internlm/intern-latest",
+      "providerId": "internlm",
+      "upstreamId": "intern-latest",
+      "displayName": "Intern Latest",
+      "aliases": [],
+      "endpoints": [
+        "chat"
+      ],
+      "inputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/internlm/index.ts#intern-latest",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "inferred"
+      },
+      "outputModalities": {
+        "value": [
+          "text"
+        ],
+        "source": "winter-default",
+        "sourceRef": "open-sse/config/providers/registry/internlm/index.ts#intern-latest — WINTER DEFAULT: upstream declares no output modality for any model; \"text\" is Winter's inference for a chat registry, NOT an upstream statement",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "toolCalling": {
+        "value": "none",
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/internlm/index.ts#intern-latest",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "nativeTools": {
+        "value": false,
+        "source": "upstream-static",
+        "sourceRef": "open-sse/config/providers/registry/internlm/index.ts#intern-latest",
+        "observedAt": "2026-09-05T00:00:00Z",
+        "confidence": "unknown"
+      },
+      "unsupportedParameters": [],
+      "status": "candidate",
+      "$comment": "2026-12-29: the upstream-extracted row verbatim (the overlay replaces a row, it never merges one), plus the maker's notice about this address.",
+      "endsOn": {
+        "value": "2027-01-26",
+        "source": "official-doc",
+        "sourceRef": "https://internlm.intern-ai.org.cn/docEn/docs/Models/ (read 2026-12-29): the existing API entry point is discontinued on 2027-01-26; the service moves to InternLM Discovery Scientific Models (https://discovery.intern-ai.org.cn/token-plan/home?tabIndex=0, a sign-up page; no API address is given)",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T19:00:00Z"
+      }
     },
     {
       "key": "kie/claude-fable-5",

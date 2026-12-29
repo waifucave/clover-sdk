@@ -566,9 +566,9 @@ describe("Ant Ling's current models", () => {
 // "Requests to other model IDs are routed to Intern-S2" from 9 November: https://internlm.intern-ai.org.cn/docEn/docs/Models/
 describe("InternLM's models", () => {
   test("Intern-S2 is offered and takes the S1 rows' place", async () => {
-    for (const id of ["intern-s1", "intern-s1-mini", "intern-s1-pro"]) {
+    for (const id of ["intern-s1", "intern-s1-mini", "intern-s1-pro", "internvl3.5-latest"]) {
       const row = catalog.models.find((m) => m.key === `internlm/${id}`)!;
-      expect([id, modelEnded(row), successorOf(catalog, `internlm/${id}`)?.upstreamId]).toEqual([id, true, "intern-s2"]);
+      expect([id, modelEnded(row), successorOf(catalog, `internlm/${id}`, new Date("2026-12-30T00:00:00Z"))?.upstreamId]).toEqual([id, true, "intern-s2"]);
     }
     expect((await bodyOf("internlm/intern-s2", OFF))["thinking_mode"]).toBe(false);
   });
@@ -707,5 +707,15 @@ describe("Alibaba US's refusals", () => {
     stubFetch({ status: 400, body: { error: { code: "Arrearage", message: "account in arrears" } } });
     const events = await collect(adapter.streamTurn({ model: "qwen3.8-max", messages: [{ role: "user", content: "Hello." }] }, testContext({ providerId: "alibaba-us", baseUrl: "https://ws-1.us-east-1.maas.aliyuncs.com/compatible-mode/v1" })));
     expect(ending(events)).toBe("error:billing");
+  });
+});
+
+// "The existing API entry point will be discontinued" on 2027-01-26: https://internlm.intern-ai.org.cn/docEn/docs/Models/
+describe("InternLM's current address", () => {
+  test("its rows end with it", () => {
+    for (const id of ["intern-s2", "intern-latest"]) {
+      const row = catalog.models.find((m) => m.key === `internlm/${id}`)!;
+      expect([id, modelEnded(row, new Date("2027-01-25T00:00:00Z")), modelEnded(row, new Date("2027-01-26T00:00:00Z")), row.endsOn?.value]).toEqual([id, false, true, "2027-01-26"]);
+    }
   });
 });
