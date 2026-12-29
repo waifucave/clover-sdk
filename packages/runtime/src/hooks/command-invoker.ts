@@ -442,7 +442,7 @@ function adoptInBackground(proc: HookProcess, target: BackgroundTarget, stdoutOf
     ...(target.toolUseID !== undefined ? { toolUseID: target.toolUseID } : {}),
     // Never rejects: a hook that could not even be spawned simply says nothing.
     finished: proc.exited.then(
-      (exit) => ({ exitCode: exit.signalName !== null ? null : exit.code, stdout: proc.stdout().slice(stdoutOffset) }),
+      (exit) => ({ exitCode: exit.signalName !== null ? null : exit.code, stdout: proc.stdout().slice(stdoutOffset), stderr: proc.stderr() }),
       () => ({ exitCode: null, stdout: "" }),
     ),
     kill: () => proc.kill(),
