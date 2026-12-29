@@ -357,6 +357,10 @@ describe("2026-12-23 refresh", () => {
     }
   });
 
+  test("no row claims `gemini-flash-latest`: no page of Google's says what it points to today", () => {
+    expect(catalog.models.filter((m) => m.aliases.includes("gemini-flash-latest")).map((m) => m.key)).toEqual([]);
+  });
+
   test("Gemini 3.1 Pro costs more for a prompt over 200,000 tokens (https://ai.google.dev/gemini-api/docs/pricing, read 2026-12-29)", () => {
     for (const key of ["google/gemini-3.1-pro-preview", "google-openai/gemini-3.1-pro-preview"]) {
       expect([key, row(key).pricing?.value.longContextTiers]).toEqual([key, [{ minPromptTokens: 200_001, inputPerMTokUsd: 4, outputPerMTokUsd: 18, cacheReadPerMTokUsd: 0.4 }]]);
