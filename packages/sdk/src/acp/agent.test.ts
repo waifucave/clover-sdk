@@ -345,6 +345,26 @@ describe("the coding agent over ACP", () => {
 });
 
 describe("the JSON-RPC peer", () => {
+  test("a value that cannot be sent as JSON is refused for that one call, and the link stays open", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const peer = new RpcPeer({ write: (line) => void sent.push(JSON.parse(line) as Record<string, unknown>), onRequest: () => ({ count: 10n }) });
+    const waiting = peer.request("slow/thing");
+
+    const refused = await peer.request("big/number", { count: 10n }).then(() => "answered", (err: Error) => `${err.name}: ${err.message}`);
+    expect(refused).toContain("TypeError: big/number: the params cannot be sent as JSON");
+    expect(() => peer.notify("big/note", { count: 10n })).toThrow("big/note: the params cannot be sent as JSON");
+    expect(peer.closed).toBe(false);
+
+    peer.feed('{"jsonrpc":"2.0","id":7,"method":"count/things"}\n');
+    await new Promise((r) => setTimeout(r, 10));
+    const answer = sent.find((m) => m["id"] === 7) as { error?: { code: number; message: string } } | undefined;
+    expect(answer?.error?.code).toBe(-32603);
+    expect(answer?.error?.message).toContain("count/things handler's result cannot be sent as JSON");
+
+    peer.feed('{"jsonrpc":"2.0","id":0,"result":"done"}\n');
+    expect(await waiting).toBe("done");
+  });
+
   test("a notification handler that rejects is reported like one that throws", async () => {
     const stray: unknown[] = [];
     const onStray = (err: unknown): void => void stray.push(err);
