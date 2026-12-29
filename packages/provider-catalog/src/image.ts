@@ -210,10 +210,10 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
     sources: ["https://aistudio.google.com/docs/models/gemini-2.5-flash-image", ...GOOGLE_PAGES], $comment: `${GOOGLE_NOTE} It works best with up to three pictures; that isn't a limit. The Imagen 4 models are shut down and have no row.`,
   },
   {
-    ...XAI, id: "xai/grok-imagine-image-2.0", upstreamId: "grok-imagine-image-2.0", displayName: "Grok Imagine Image 2.0", sizes: { named: ["1k", "1.5k", "2k"] }, qualities: ["low", "medium"],
-    price: [{ usd: 0.04 }],
-    sources: ["https://docs.grok.com/developers/models/grok-imagine-image-2.0", ...XAI_PAGES],
-    $comment: "Its pricing page gives 0.04 USD a picture and names no size or quality, and it is recorded so; its release notes say low quality costs less than the rest, so the figure may not hold for every picture. An edit bills the picture given too, at a rate no page states. Without a quality it takes low to make a picture and medium to change one. It answers an address unless base64 is asked for. grok-imagine-image-quality was retired on 2026-11-02 and is served by this model at low quality; it has no row.",
+    ...XAI, id: "xai/grok-imagine-image-2.0", upstreamId: "grok-imagine-image-2.0", displayName: "Grok Imagine Image 2.0", sizes: { named: ["1k", "1.5k", "2k"] }, qualities: ["low", "medium"], perInputImageUsd: 0.01,
+    price: [{ usd: 0.04, size: "1k", quality: "low" }, { usd: 0.06, size: "2k", quality: "low" }],
+    sources: ["https://docs.grok.com/developers/models/grok-imagine-image-2.0", "https://docs.grok.com/developers/migration/imagine-image-quality-nov-2", ...XAI_PAGES],
+    $comment: "xAI bills the quality it serves. Its migration page prices low quality at 1k and 2k, and the picture given to an edit; no page read gives medium a price, nor 1.5k. Without a quality it takes low to make a picture and medium to change one. It answers an address unless base64 is asked for. grok-imagine-image-quality was retired on 2026-11-02 and is served by this model at low quality; it has no row.",
   },
   {
     ...XAI, id: "xai/grok-imagine-image", upstreamId: "grok-imagine-image", displayName: "Grok Imagine Image", sizes: { named: ["1k", "2k"] }, price: [{ usd: 0.02 }], sources: XAI_PAGES,

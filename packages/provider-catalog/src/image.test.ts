@@ -49,10 +49,10 @@ describe("the image catalogue", () => {
     expect(row("google/gemini-nano-banana-3")!.transparent).toBe(true);
     expect(row("ideogram/ideogram-4-5")!.takes).toEqual({ images: 5, mask: true });
     for (const id of ["openrouter/openai/gpt-image-2.6-sunburst", "openrouter/openai/gpt-image-2.6-flare"]) expect(row(id)!.tokens).toEqual({ textIn: 5, imageIn: 8, imageOut: 30 });
-    // xAI's pages give one figure a model and no price for a picture that is given.
-    expect(row("xai/grok-imagine-image-2.0")!.price).toEqual([{ usd: 0.04 }]);
+    // xAI bills Grok Imagine 2.0 by the quality it serves; its migration page of 2 November prices low quality alone, and a picture given to an edit.
+    const grok = row("xai/grok-imagine-image-2.0")!;
+    expect([grok.price, grok.perInputImageUsd]).toEqual([[{ usd: 0.04, size: "1k", quality: "low" }, { usd: 0.06, size: "2k", quality: "low" }], 0.01]);
     expect(row("xai/grok-imagine-image")!.price).toEqual([{ usd: 0.02 }]);
-    expect(IMAGE_MODELS.filter((m) => m.provider === "xai" && m.perInputImageUsd !== undefined)).toEqual([]);
   });
   test("Stability has no row: it retired its image API on 10 December 2026 (https://docs.stability.ai/release-notes)", () => {
     expect(IMAGE_MODELS.filter((m) => m.provider === "stability")).toEqual([]);
