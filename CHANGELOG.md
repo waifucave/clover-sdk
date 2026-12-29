@@ -35,6 +35,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `query()`: a prompt, or an item of a prompt stream, that is no string and has no `text` is refused with a `TypeError` that says what a prompt is. The runtime was started and died on it. `options` may be left out where a brand is installed.
 - `query()`: a prompt stream that ends without an item ends the query without an error. It was reported as "unexpected process death".
 - README: all eight packages, the size of the catalog, the three tsconfigs and the three test guards are listed as they are.
+- RELEASING: the number of packages and the roots of the npm set are as the scripts have them.
 
 ## 0.0.164
 
