@@ -475,8 +475,22 @@ async function runForeground(input: BashInput, ctx: ToolExecutionContext): Promi
     return await runForegroundWith(perCommand.options, input, ctx);
   } catch (err) {
     perCommand.release();
+    const notStarted = commandNotStarted(err, input.command);
+    if (notStarted !== undefined) return notStarted;
     throw err;
   }
+}
+
+/**
+ * The system refused to start the shell (a command longer than it passes to a program, no process left to give): the
+ * call's own error, saying what to do, as a background command's "failed to start" is. Anything that is not a system
+ * error is still thrown.
+ */
+function commandNotStarted(err: unknown, command: string): ToolResultPayload | undefined {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (!(err instanceof Error) || typeof code !== "string" || !/^E[A-Z0-9]+$/.test(code)) return undefined;
+  const next = code === "E2BIG" ? ` The command is ${command.length} characters, more than the system passes to a program at once. Put the long text in a file with Write and name that file in the command.` : "";
+  return { output: `Error: the command was not started: ${err.message}.${next}`, isError: true };
 }
 
 async function runForegroundWith(runOptions: ReturnType<typeof buildRunCommandOptions>, input: BashInput, ctx: ToolExecutionContext): Promise<ToolResultPayload> {

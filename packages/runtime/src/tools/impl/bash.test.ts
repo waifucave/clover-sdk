@@ -1053,3 +1053,14 @@ describe("a working folder that no longer exists", () => {
     expect(moves).toEqual([]);
   });
 });
+
+describe("a command the system refuses to start", () => {
+  test("one too long to pass to a shell is an error result that says what to do, not a thrown error", async () => {
+    const ctx = fakeCtx({ sandboxSettings: { enabled: false } });
+    const command = `cat <<'TEXT'\n${"a line of invented text\n".repeat(150_000)}TEXT`;
+    const result = await bash()({ command }, ctx);
+    expect(result.isError).toBe(true);
+    expect(result.output).toStartWith("Error: the command was not started: E2BIG");
+    expect(result.output).toEndWith(`The command is ${command.length} characters, more than the system passes to a program at once. Put the long text in a file with Write and name that file in the command.`);
+  });
+});

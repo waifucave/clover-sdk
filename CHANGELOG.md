@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 - Read refuses a named pipe, a device or a socket at once and says so; it no longer waits on one for ever.
 - Bash and Monitor: when the session's working folder has been removed, the command is not run, the session moves to the nearest folder that still exists, and the answer says so. Before, every later command ended with `[exit null]`.
+- Bash: a command too long for the system to start is an error that says to put the text in a file; it no longer ends the turn.
 
 ## 0.0.164
 
