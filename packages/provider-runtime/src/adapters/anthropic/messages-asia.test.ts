@@ -107,3 +107,24 @@ describe("DeepSeek's forced choice on Messages", () => {
     expect([await choice(named), await choice(named, { type: "adaptive" })]).toEqual([{ type: "auto" }, { type: "auto" }]);
   });
 });
+
+// The makers' business codes are read on their Messages endpoints too (vendor-errors.ts names each page).
+describe("a refusal's own code on a Messages endpoint", () => {
+  const refused = async (key: string, status: number, error: Record<string, unknown>) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ type: "error", error }), { status, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+    restoreFetch = () => {
+      globalThis.fetch = original;
+    };
+    const last = (await turn(key)).at(-1)!;
+    restoreFetch();
+    return last.type === "error" ? [last.error.code, last.error.retryable, (last.error as { contextOverflow?: boolean }).contextOverflow === true] : last.type;
+  };
+  test("an empty account, a used-up window and a prompt too long", async () => {
+    expect(await refused("zai-anthropic/glm-5.3", 429, { code: "1113", message: "no balance" })).toEqual(["billing", false, false]);
+    expect(await refused("zhipu-anthropic/glm-5.3", 429, { code: "1308", message: "limit reached" })).toEqual(["rate_limit", false, false]);
+    expect(await refused("zhipu-anthropic/glm-5.3", 400, { code: "1261", message: "prompt too long" })).toEqual(["bad_request", false, true]);
+    expect(await refused("moonshot-anthropic/kimi-k3", 429, { type: "exceeded_current_quota_error", message: "no quota" })).toEqual(["billing", false, false]);
+    expect(await refused("alibaba-anthropic/qwen3-coder-plus", 400, { code: "Arrearage", message: "account in arrears" })).toEqual(["billing", false, false]);
+  });
+});
