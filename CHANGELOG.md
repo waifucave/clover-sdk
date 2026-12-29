@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- When a saved rule requires approval in dontAsk mode, the denial explains why the tool did not run.
 - When an approval is declined without a note, the tool result and the host both say permission was denied.
 - Stopping before a request or during a retry wait now gives speech and model callers the same cancellation code as stopping an active request.
 - An effort change queued during a tool round is checked against the model selected for the next turn.

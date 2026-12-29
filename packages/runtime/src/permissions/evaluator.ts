@@ -2719,7 +2719,7 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
           policyVersion,
           source: askEntry.source,
           ruleRef: formatRuleRef(askEntry),
-          message: ruleDenialMessage(askEntry),
+          message: "A permission rule requires approval. The call did not run because dontAsk mode cannot request it.",
           ...(carriedTransform !== undefined ? { transformedInput: carriedTransform } : {}),
         };
       }

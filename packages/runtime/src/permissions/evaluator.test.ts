@@ -786,6 +786,20 @@ describe("ask-beats-allow (WS-07 §2 stage 3)", () => {
     expect(promptSpy.calls.length).toBe(0);
   });
 
+  test("an ask rule in dontAsk explains that approval is unavailable without quoting the saved command", async () => {
+    const promptSpy = spyPromptStage(() => null);
+    const ctx = baseCtx({
+      promptStage: promptSpy.stage,
+      policy: policy({ mode: "dontAsk", rules: withRules(rule("Bash(npm test -- notes)", "ask", "user")) }),
+    });
+    const result = await evaluate(call("Bash", { command: "npm test -- notes" }), ctx);
+    expect(result).toMatchObject({ decision: "deny", mechanism: "rule", ruleRef: "Bash(npm test -- notes)" });
+    expect(result.message).toContain("requires approval");
+    expect(result.message).toContain("dontAsk");
+    expect(result.message).not.toContain("npm test");
+    expect(promptSpy.calls).toHaveLength(0);
+  });
+
   test("an ask rule with no answering host (no-opinion prompt stage) fails CLOSED — never silently allowed", async () => {
     const ctx = baseCtx({ policy: policy({ rules: withRules(rule("Bash(git push)", "ask")) }) });
     const record = await evaluate(call("Bash", { command: "git push" }), ctx);
