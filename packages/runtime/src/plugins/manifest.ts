@@ -1,3 +1,4 @@
+import { jsonFault } from "../json-fault.ts";
 import { readSourceFileSync, statSourceSync } from "../sandbox/source-read.ts";
 // Phase 5 Lane S (WS-11 §4): the plugin MANIFEST.
 //
@@ -139,7 +140,7 @@ export function readPluginManifest(root: string, brand?: Pick<BrandProfile, "plu
     try {
       parsed = JSON.parse(stripByteOrderMark(raw));
     } catch (err) {
-      return { path, error: `${path} is not valid JSON: ${err instanceof Error ? err.message : String(err)}` };
+      return { path, error: `${path} is not valid JSON: ${jsonFault(err)}` };
     }
     if (!isPlainObject(parsed)) {
       return { path, error: `${path} must contain a JSON object, got ${Array.isArray(parsed) ? "an array" : typeof parsed}` };

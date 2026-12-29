@@ -1,3 +1,4 @@
+import { jsonFault } from "../../json-fault.ts";
 import { readSourceFileSync, statSourceSync, nativeSourceReadDenyPaths, nativeSourceReadSettings } from "../../sandbox/source-read.ts";
 import { lstatSync, realpathSync, readFileSync } from "node:fs";
 import { assertHostCodePathAccess } from "../../sandbox/host-code-protection.ts";
@@ -98,7 +99,7 @@ export function loadProjectMcpConfig(opts: { cwd: string; settingSources?: Setti
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    return { sources: [], rejected: [{ origin: "project", path, reason: `${path} is not valid JSON: ${err instanceof Error ? err.message : String(err)}` }] };
+    return { sources: [], rejected: [{ origin: "project", path, reason: `${path} is not valid JSON: ${jsonFault(err)}` }] };
   }
   const servers = serversFrom(parsed);
   if (servers === undefined) {
@@ -241,7 +242,7 @@ export function loadGlobalConfigMcp(input: GlobalConfigMcpInput): GlobalConfigMc
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    return { user: {}, local: {}, rejected: [{ origin: "settings", path, reason: `${path} is not valid JSON: ${err instanceof Error ? err.message : String(err)}` }] };
+    return { user: {}, local: {}, rejected: [{ origin: "settings", path, reason: `${path} is not valid JSON: ${jsonFault(err)}` }] };
   }
   if (!isPlainObject(parsed)) {
     return { user: {}, local: {}, rejected: [{ origin: "settings", path, reason: `${path} must contain a JSON object (claude's .claude.json shape)` }] };

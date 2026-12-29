@@ -1,3 +1,4 @@
+import { jsonFault } from "../json-fault.ts";
 import { readSourceTextWithOrigin, type SourceOrigin, bindSourceObject, readSourceFileSync, readSourceDirectorySync, statSourceSync } from "../sandbox/source-read.ts";
 // Phase 5 Lane S (WS-11 §4, derived-shapes-p5 item (b)): `loadPlugins`.
 //
@@ -424,7 +425,7 @@ function collectMcpServers(root: string, pluginName: string, manifest: PluginMan
     try {
       parsed = JSON.parse(stripByteOrderMark(raw));
     } catch (err) {
-      warnings.push(`plugin "${pluginName}"'s ${file} is not valid JSON, so no MCP servers were loaded from it: ${err instanceof Error ? err.message : String(err)} -- ${path}`);
+      warnings.push(`plugin "${pluginName}"'s ${file} is not valid JSON, so no MCP servers were loaded from it: ${jsonFault(err)} -- ${path}`);
       continue;
     }
     if (!isPlainObject(parsed)) {

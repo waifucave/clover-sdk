@@ -240,6 +240,14 @@ describe("loadPlugins: aggregation with resolved absolute paths", () => {
     expect(result.componentFileWarnings![0]).toEndWith(` -- ${path}`);
   });
 
+  test("the report of a plugin `.mcp.json` that is not valid JSON quotes nothing of the file", () => {
+    const root = plugin();
+    write(join(root, ".mcp.json"), '{"tools": {"command": "x", "env": {"TOKEN": tok_live_1234567890}}}');
+    const [warning] = loadPlugins([{ type: "local", path: root }]).componentFileWarnings!;
+    expect(warning).toContain("is not valid JSON");
+    expect(warning).not.toContain("tok_live");
+  });
+
   test("a plugin `.mcp.json` that is not a JSON object is reported", () => {
     const root = plugin();
     const path = write(join(root, ".mcp.json"), JSON.stringify(["tools"]));

@@ -1,3 +1,4 @@
+import { jsonFault } from "../json-fault.ts";
 import { readSourceFileSync } from "../sandbox/source-read.ts";
 // WS-21 lane L1b, Task L1b.2 (spec §5.2/§6.3 item 5, Contract B): reads `<pluginsRoot>/installed_plugins.json`
 // -- the SAME V2 document `@waifucave/clover-agent-sdk`'s `packages/sdk/src/plugins/manage.ts`
@@ -240,7 +241,7 @@ export function describeUnresolvedEnabledPlugins(pluginsRoot: string, enabled: R
     try {
       parsed = JSON.parse(stripByteOrderMark(raw));
     } catch (err) {
-      problem = `is not valid JSON (${err instanceof Error ? err.message : String(err)})`;
+      problem = `is not valid JSON (${jsonFault(err)})`;
     }
     const plugins = typeof parsed === "object" && parsed !== null ? (parsed as RawInstalledPluginsFile).plugins : undefined;
     if (problem === undefined && (typeof plugins !== "object" || plugins === null || Array.isArray(plugins))) problem = 'has no "plugins" object';
