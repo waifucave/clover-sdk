@@ -42,9 +42,14 @@ const LONGCAT: SwitchRule = { field: "thinking", models: /^LongCat-/ };
 // https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/: the 3.0, 3.1 and 3.2 series.
 const LING: SwitchRule = { field: "thinking", models: /^Ling-3\.[0-2]/ };
 
+// https://docs.siliconflow.com/en/api-reference/chat-completions/chat-completions: the Qwen3, Hunyuan, GLM-V and
+// DeepSeek V3.1 / V3.2 models it lists.
+const SILICONFLOW: SwitchRule = { field: "enable_thinking", models: /^(Qwen\/Qwen3-|deepseek-ai\/DeepSeek-V3\.[12]|tencent\/Hunyuan|zai-org\/GLM-[\d.]+V)/ };
+
 const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ["deepseek", DEEPSEEK],
   ["internlm", INTERN],
+  ["siliconflow", SILICONFLOW],
   ["ant-ling", LING],
   ["longcat", LONGCAT],
   ...["zai", "zai-coding", "zhipu", "zhipu-coding"].map((id) => [id, GLM] as const),

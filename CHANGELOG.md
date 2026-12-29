@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Thinking off and on reaches SiliconFlow's Qwen3 and the other models it lists.
 - Thinking off and on reaches Ant Ling's Ling 3 models.
 - Thinking off and on reaches LongCat.
 - Thinking off and on reaches InternLM as `thinking_mode`.

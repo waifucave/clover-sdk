@@ -479,3 +479,10 @@ describe("Ant Ling's thinking", () => {
     expect([(await bodyOf("ant-ling/Ling-3.1-flash", OFF))["thinking"], (await bodyOf("ant-ling/Ling-3.0-flash", ON))["thinking"], (await bodyOf("ant-ling/Ring-2.6-1T", OFF))["thinking"]]).toEqual([{ type: "disabled" }, { type: "enabled" }, undefined]);
   });
 });
+
+// `enable_thinking`, default true: https://docs.siliconflow.com/en/api-reference/chat-completions/chat-completions
+describe("SiliconFlow's enable_thinking", () => {
+  test("off and on are sent for its Qwen3", async () => {
+    expect([(await bodyOf("siliconflow/Qwen/Qwen3-32B", OFF))["enable_thinking"], (await bodyOf("siliconflow/Qwen/Qwen3-32B", ON))["enable_thinking"]]).toEqual([false, true]);
+  });
+});
