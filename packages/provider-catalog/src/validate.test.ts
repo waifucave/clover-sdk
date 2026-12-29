@@ -596,6 +596,10 @@ describe("the COMMITTED catalog", () => {
   // CITED PUBLISHED one or absent, never an unattributed number. `costBasis: "list"` is reachable
   // only through `official-doc` evidence (packages/provider-runtime/src/registry.ts), so a row
   // priced from an extraction or an inference would launder a guess into that assurance.
+  test("the blocked rows are these four and no other", () => {
+    expect(loadCatalog().models.filter((m) => m.status === "blocked").map((m) => m.key).sort()).toEqual(["vertex/DeepSeek-V4-Flash", "vertex/DeepSeek-V4-Pro", "vertex/GLM-5.1-FP8", "vertex/Qwen3.6-35B-A3B"]);
+  });
+
   test("no model row is `supported`; none is classifier-eligible; a priced row cites a published price", () => {
     for (const m of loadCatalog().models) {
       // `candidate` OR `experimental` — R6-16 puts the native-cloud families (Azure, Vertex,
@@ -607,6 +611,7 @@ describe("the COMMITTED catalog", () => {
       // rather than deleted, so a stored tag naming it keeps a known key instead of an unknown one. It is a demotion,
       // never a promotion; the overlay row's `$comment` says why (comments are stripped from the shipped document).
       // `blocked` (2026-12-29) is a row no path reaches: a demotion too.
+      // Which rows are blocked is pinned by name below.
       expect(["candidate", "experimental", "deprecated", "blocked"]).toContain(m.status);
       expect(m.classifierEligible).toBeUndefined();
       if (m.pricing === undefined) continue;

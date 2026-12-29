@@ -109,6 +109,13 @@ describe("createRegistry — resolution", () => {
     }
   });
 
+  test("a model the catalog marks blocked is refused with what to do about it", () => {
+    expect(failure(fullRegistry().resolve({ model: "vertex/DeepSeek-V4-Pro" }))).toMatchObject({
+      code: "blocked",
+      message: 'model "vertex/DeepSeek-V4-Pro" can\'t be reached through the "vertex" provider; pick another model',
+    });
+  });
+
   test("`blocked` is the ONLY status the registry refuses, and a blocked PROVIDER refuses too", () => {
     const blockedModel: WinterCatalog = {
       ...catalog,

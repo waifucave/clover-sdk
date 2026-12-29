@@ -279,7 +279,7 @@ export function createRegistry(catalog: WinterCatalog): ProviderRegistry {
       return new WinterProviderResolutionError("blocked", `provider "${provider.id}" is blocked: ${provider.risk.reasons.join("; ")}`);
     }
     if (descriptor !== undefined && descriptor.status === "blocked") {
-      return new WinterProviderResolutionError("blocked", `model "${descriptor.key}" is blocked in the catalog`);
+      return new WinterProviderResolutionError("blocked", `model "${descriptor.key}" can't be reached through the "${provider.id}" provider; pick another model`);
     }
     const adapter = adapters.get(provider.adapterId);
     if (adapter === undefined) {

@@ -16,6 +16,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Gemma 4 on an API key: its thinking is asked for as a level, `high`, and turned off as `minimal`, not as a token budget.
 - Gemini 3.5 Flash and 3.7 Flash on an API key: thinking is asked for as a level, which Google's Gemini 3 models take, not as a token budget.
 - Vertex: the DeepSeek V4, GLM 5.1 and Qwen 3.6 rows are no longer offered.
+- A model the catalog marks blocked is refused with a sentence that says it cannot be reached through that provider and to pick another.
 - Meta: a session still set to a removed contributor model (16 December 2026) can be moved to the Muse Spark model of the same version.
 - Announced price changes are in the catalog and counted from their day: Gemini 3.6, 3.7 and 3.8 Flash from 1 January 2027, GPT-6.2 Ultrafast from 1 March 2027. A price can hold `changes`, and `pricingAt` picks the rate in force; a host that reads a price should read it through that.
 - Gemini 3.5 Flash and 3.7 Flash on an API key are deprecated, as Google now serves them with 3.6 and 3.8 Flash: a session can be moved there, and 3.5 Flash is priced at the rate that is billed.
