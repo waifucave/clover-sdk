@@ -1,0 +1,81 @@
+// The hosts that serve other makers' models, driven offline through the shipped Chat Completions adapter: `fetch` is
+// stubbed, and each row reads what a host would have received, shaped on its own documentation.
+import { afterEach, describe, expect, test } from "bun:test";
+import { loadCatalog } from "@waifucave/clover-provider-catalog";
+import { collect, testContext } from "./testing.ts";
+import { createShippedAdapters } from "../index.ts";
+import type { TurnRequest } from "../../types.ts";
+
+const catalog = loadCatalog();
+const chat = createShippedAdapters(catalog).find((a) => a.id === "winter.openai-chat-completions")!;
+const CLOUDFLARE = "https://api.cloudflare.com/client/v4/accounts/0000/ai/v1";
+
+const original = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = original;
+});
+
+/** One turn to `providerId`, answered "ok": the body that left. */
+async function sent(providerId: string, model: string, over: Partial<TurnRequest> = {}): Promise<Record<string, unknown>> {
+  let body: Record<string, unknown> | undefined;
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return new Response(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
+  }) as unknown as typeof fetch;
+  const ctx = testContext({ providerId, ...(providerId === "cloudflare-workers-ai" ? { baseUrl: CLOUDFLARE } : {}) });
+  const events = await collect(chat.streamTurn({ model, messages: [{ role: "user", content: "hello" }], ...over }, ctx));
+  expect(events.at(-1)).toMatchObject({ type: "done" });
+  return body!;
+}
+
+describe("the output limit a host is told", () => {
+  test("Cloudflare is given room for an answer, not left at its 256 tokens", async () => {
+    expect((await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"))["max_tokens"]).toBe(16_384);
+    expect((await sent("cloudflare-workers-ai", "@cf/openai/gpt-oss-120b"))["max_tokens"]).toBe(16_384);
+  });
+
+  test("the room left shrinks with the prompt in a small window", async () => {
+    const long = await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { messages: [{ role: "user", content: "x".repeat(45_000) }] });
+    // 24000 of window less about 15000 of prompt.
+    expect(long["max_tokens"]).toBeGreaterThan(8000);
+    expect(long["max_tokens"]).toBeLessThan(9100);
+  });
+
+  test("a picture's bytes do not count as prompt text", async () => {
+    const data = "A".repeat(200_000);
+    const body = await sent("cloudflare-workers-ai", "@cf/meta/llama-4-scout-17b-16e-instruct", { messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data } }] }] });
+    expect(body["max_tokens"]).toBe(16_384);
+  });
+
+  test("Fireworks is not left at 2048, and NVIDIA not at 1024", async () => {
+    const fireworks = await sent("fireworks", "deepseek-v4-pro");
+    expect(fireworks["max_tokens"] ?? fireworks["max_completion_tokens"]).toBe(32_768);
+    expect((await sent("nvidia", "meta/llama-3.1-8b-instruct"))["max_tokens"]).toBe(4096);
+    expect((await sent("nvidia", "deepseek-ai/deepseek-v4.1-flash"))["max_tokens"]).toBe(16_384);
+  });
+
+  test("the host's own limit is sent as it is", async () => {
+    expect((await sent("cloudflare-workers-ai", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", { maxOutputTokens: 100 }))["max_tokens"]).toBe(100);
+  });
+
+  test("a reasoning model's limit is `max_tokens` where that is the only name", async () => {
+    const rows: Array<[string, string]> = [
+      ["cloudflare-workers-ai", "@cf/openai/gpt-oss-120b"],
+      ["deepinfra", "Qwen/Qwen3-32B"],
+      ["huggingface", "deepseek-ai/DeepSeek-V3"],
+      ["nvidia", "meta/muse-glimmer-30b"],
+      ["together", "Qwen/Qwen3.5-9B"],
+    ];
+    for (const [providerId, model] of rows) {
+      const body = await sent(providerId, model, { maxOutputTokens: 4000 });
+      expect([providerId, body["max_tokens"], body["max_completion_tokens"]]).toEqual([providerId, 4000, undefined]);
+    }
+  });
+
+  test("a host whose own limit is the model's is told nothing", async () => {
+    for (const [providerId, model] of [["groq", "openai/gpt-oss-120b"], ["openrouter", "deepseek/deepseek-v4-pro"], ["together", "openai/gpt-oss-120b"]] as const) {
+      const body = await sent(providerId, model);
+      expect([providerId, body["max_tokens"], body["max_completion_tokens"]]).toEqual([providerId, undefined, undefined]);
+    }
+  });
+});

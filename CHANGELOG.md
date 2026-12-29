@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+### Hosts and local servers
+
+- Cloudflare Workers AI, Fireworks and NVIDIA: a request names an output limit when the host sets none, so an answer is no longer cut at the service's own 256, 2048 or 1024 tokens. Cloudflare, DeepInfra, Hugging Face, NVIDIA and Together are sent `max_tokens` on reasoning models too.
+
 ## 0.0.164
 
 - OpenAI adapters: a turn whose reader leaves while a retry waits, or while the request is still open, ends that work, as on the other adapters.

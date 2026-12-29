@@ -50,6 +50,7 @@
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
+import { hostOutputDefault, hostTakesMaxTokensOnly } from "./hosts.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
@@ -784,7 +785,7 @@ export function chatReasoningParameterFor(providerId: string): ChatReasoningPara
 const MAX_TOKENS_HOSTS = new Set(["deepseek", "mistral", "codestral", "zai", "zai-coding", "zhipu", "zhipu-coding"]);
 
 function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | undefined): "max_tokens" | "max_completion_tokens" {
-  if (MAX_TOKENS_HOSTS.has(providerId)) return "max_tokens";
+  if (MAX_TOKENS_HOSTS.has(providerId) || hostTakesMaxTokensOnly(providerId)) return "max_tokens";
   return descriptor?.reasoning !== undefined ? "max_completion_tokens" : "max_tokens";
 }
 
@@ -826,6 +827,7 @@ export function buildChatBody(
   const tools = mapChatTools(req.tools);
   const providerId = opts.providerId ?? descriptor?.providerId ?? "";
   const budgetField = budgetFieldFor(providerId, descriptor);
+  const outputLimit = req.maxOutputTokens ?? (descriptor?.unsupportedParameters.includes(budgetField) ? undefined : hostOutputDefault(providerId, descriptor, [messages, tools]));
   return {
     model: req.model,
     messages,
@@ -834,7 +836,7 @@ export function buildChatBody(
     ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
     ...(tools.length > 0 ? { tools, tool_choice: mapChatToolChoice(req.toolChoice) } : {}),
     ...(reasoning.enabled && reasoning.effort !== undefined ? (opts.reasoningParameter === "reasoning-object" ? { reasoning: { effort: reasoning.effort } } : { reasoning_effort: reasoning.effort }) : {}),
-    ...(req.maxOutputTokens !== undefined ? { [budgetField]: req.maxOutputTokens } : {}),
+    ...(outputLimit !== undefined ? { [budgetField]: outputLimit } : {}),
     // 2026-10-29: the replayed reasoning is read only when asked for (see `chatPreserveThinkingFor`).
     ...(opts.preserveThinking === true && reasoning.enabled ? { preserve_thinking: true } : {}),
     ...promptCacheOptionsField(req),
