@@ -61,6 +61,7 @@
 // effective on a real process: on abort it sends SIGTERM, then SIGKILL after a short grace, and it
 // kills in `finally` on every path, so an abandoned hook process can never outlive its invocation.
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { win32 } from "node:path";
 import { prepareHostChildLaunch } from "../sandbox/host-child-floor.ts";
 import { envName, type BrandProfile, type HookEvent } from "@waifucave/clover-agent-sdk";
@@ -377,7 +378,14 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
   // invocation hangs until the runner's timeout. Observed, not theorised -- the "cannot be spawned"
   // fixture below hung the suite before this ordering was fixed.
   const exited = new Promise<{ code: number | null; signalName: NodeJS.Signals | null }>((resolveExit, rejectExit) => {
-    child.on("error", rejectExit);
+    child.on("error", (error) => {
+      // The system reports a missing working folder as the SHELL not being found; say which it was.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" && !existsSync(cfg.cwd)) {
+        rejectExit(Object.assign(new Error(`the folder the hook runs in does not exist: ${cfg.cwd}`, { cause: error }), { code: "working_folder_missing" }));
+        return;
+      }
+      rejectExit(error);
+    });
     child.on("close", (code, signalName) => resolveExit({ code, signalName }));
   });
 
