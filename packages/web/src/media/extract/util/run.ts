@@ -36,8 +36,10 @@ export async function run(cmd: string, args: string[], opts: RunOpts = {}): Prom
       truncated = true;
       return have + d.slice(0, Math.max(0, cap - have.length));
     };
-    const timer = opts.timeoutMs ? setTimeout(() => { child.kill('SIGKILL'); }, Math.min(opts.timeoutMs, MAX_TIMER_MS)) : null;
-    const onAbort = () => { child.kill('SIGKILL'); };
+    let killed = false; // by this run: its time ran out, or its signal came
+    const kill = () => { killed = true; child.kill('SIGKILL'); };
+    const timer = opts.timeoutMs ? setTimeout(kill, Math.min(opts.timeoutMs, MAX_TIMER_MS)) : null;
+    const onAbort = kill;
     opts.signal?.addEventListener('abort', onAbort, { once: true });
     const done = () => {
       if (timer) clearTimeout(timer);
@@ -48,6 +50,15 @@ export async function run(cmd: string, args: string[], opts: RunOpts = {}): Prom
     child.stdout.on('data', (d: string) => { if (opts.onStdout === undefined) stdout = take(stdout, d); else opts.onStdout(d); });
     child.stderr.on('data', (d: string) => { stderr = take(stderr, d); opts.onStderr?.(d); });
     child.on('error', (e) => { done(); reject(e); });
+    // A child this run killed is answered when it is gone: its pipes may stay open in a process it started, which is
+    // not this run's to wait for. A child that ended by itself is answered at `close`, with all it wrote.
+    child.on('exit', (code) => {
+      if (!killed) return;
+      done();
+      child.stdout.destroy();
+      child.stderr.destroy();
+      resolve({ stdout, stderr, code: code ?? -1, truncated });
+    });
     child.on('close', (code) => { done(); resolve({ stdout, stderr, code: code ?? -1, truncated }); });
   });
 }

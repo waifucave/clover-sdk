@@ -49,6 +49,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - `findMedia`, `pageTitle`, `pickVariant`: a page of many tags that never close, or a playlist of many variant lines, is read in one pass. A few hundred KB took many seconds.
 - Exa `search`: a `resolveKey` that never answers ends with the signal, as `aborted`. The search waited forever.
 - `fetchWebPage`: a cache whose `get` or `set` never answers is waited for no longer than `timeoutMs` or the `signal`, and is then a miss. The call never ended.
+- `run`: a child stopped by its timeout or its signal is answered when it is gone. A program that child had started kept the call waiting until it ended too.
 
 ## 0.0.164
 
