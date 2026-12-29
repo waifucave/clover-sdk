@@ -521,9 +521,16 @@ function toolChoiceOf(choice: TurnRequest["toolChoice"], unsupported: readonly s
 }
 
 /** The `additionalModelRequestFields.thinking` object, or a typed refusal. `budget_tokens` is Anthropic's own spelling, passed through verbatim as `additionalModelRequestFields` is designed for. */
-function thinkingFields(thinking: TurnRequest["thinking"], descriptor: WinterModelDescriptor | undefined, model: string): BedrockBlock | undefined {
-  if (thinking === undefined || thinking.type === "disabled") return undefined;
+function thinkingFields(thinking: TurnRequest["thinking"], descriptor: WinterModelDescriptor | undefined, model: string, effort: string | undefined): BedrockBlock | undefined {
+  if (thinking === undefined) return undefined;
   const supported = descriptor?.reasoning?.supported.value === true;
+  if (thinking.type === "disabled") {
+    // Claude takes `{type: "disabled"}` here as on its own API, and without it the models that think unasked still do.
+    // Not sent where the row lists it as refused, at all or at this effort, nor to another maker's model.
+    const unsupported = descriptor?.unsupportedParameters ?? [];
+    const refused = unsupported.includes("thinking.type.disabled") || (effort !== undefined && unsupported.includes(`thinking.type.disabled+output_config.effort.${effort}`));
+    return supported && !refused && /(^|[./:])anthropic\./.test(model.toLowerCase()) ? { type: "disabled" } : undefined;
+  }
   if (!supported) {
     throw refuse(
       `a thinking configuration was requested for "${model}", whose catalog descriptor ${descriptor === undefined ? "is not available to this adapter" : "records no reasoning support"}; Winter rejects an unsupported thinking selection before sending it rather than silently dropping it (WS-13 §8.2)`,
@@ -635,7 +642,7 @@ export function buildConverseBody(req: TurnRequest, descriptor: WinterModelDescr
     throw refuse(`model "${descriptor.key}" does not advertise image input, so an image block is refused before the request rather than sent and rejected upstream`);
   }
 
-  const thinking = thinkingFields(req.thinking, descriptor, req.model);
+  const thinking = thinkingFields(req.thinking, descriptor, req.model, mappedEffort);
   if (thinking?.type === "enabled") {
     const budget = Number(thinking.budget_tokens);
     if (!Number.isInteger(budget) || budget < 1024 || (req.maxOutputTokens !== undefined && budget >= req.maxOutputTokens)) {

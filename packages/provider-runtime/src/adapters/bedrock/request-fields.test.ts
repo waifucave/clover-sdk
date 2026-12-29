@@ -1,6 +1,7 @@
 // What a Converse request carries, model by model, and how its stop reasons come back, against the Bedrock
 // API reference (https://docs.aws.amazon.com/bedrock/latest/APIReference/).
 import { describe, expect, test } from "bun:test";
+import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { buildConverseBody, createBedrockConverseAdapter, toBedrockMessages } from "./converse.ts";
 import { createMemoryCredentialStore } from "../../credentials/memory.ts";
 import type { ProviderContext, ProviderMessageLike } from "../../types.ts";
@@ -52,5 +53,20 @@ describe("the model's context window filling mid-answer", () => {
     } finally {
       globalThis.fetch = original;
     }
+  });
+});
+
+// Thinking off is Claude's own `{ type: "disabled" }`, sent as it is on Anthropic's API: leaving the field out leaves
+// thinking on for the models that think unasked. A row that refuses it is left alone.
+describe("thinking asked off", () => {
+  const rows = loadCatalog().models;
+  const fields = (id: string, extra: Partial<TurnRequest> = {}) => buildConverseBody({ model: id, messages: [{ role: "user", content: "go" }], thinking: { type: "disabled" }, ...extra }, rows.find((m) => m.providerId === "bedrock" && m.upstreamId === id), extra.effort as string | undefined).additionalModelRequestFields;
+  test("says so to a Claude model that takes it", () => {
+    expect(fields("us.anthropic.claude-opus-5")).toEqual({ thinking: { type: "disabled" } });
+    expect(fields("us.anthropic.claude-sonnet-4-6")).toEqual({ thinking: { type: "disabled" } });
+  });
+  test("says nothing to a model that always thinks, or at a level it can't be off at", () => {
+    expect(fields("us.anthropic.claude-opus-5-5")).toBeUndefined();
+    expect(fields("us.anthropic.claude-haiku-5-5", { effort: "max" })).toEqual({ output_config: { effort: "max" } });
   });
 });
