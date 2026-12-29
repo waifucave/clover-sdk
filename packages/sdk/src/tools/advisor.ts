@@ -162,17 +162,19 @@ export function createAdvisorToolHandler(deps: AdvisorToolDeps): WinterToolHandl
       );
     }
 
-    let entries: TranscriptEntry[];
+    let messages: AdvisorReviewerRequest["messages"];
+    let truncated: boolean;
     try {
-      entries = await deps.transcriptSource.getEntries();
+      const entries = await deps.transcriptSource.getEntries();
+      ({ messages, truncated } = assembleReviewerMessages(entries, deps.maxChars ?? ADVISOR_DEFAULT_MAX_CHARS));
     } catch (err) {
       return error(`Error: advisor failed to assemble the session transcript: ${describe(err)}`);
     }
-    const { messages, truncated } = assembleReviewerMessages(entries, deps.maxChars ?? ADVISOR_DEFAULT_MAX_CHARS);
 
     let turn: AdvisorReviewerTurn;
     try {
       turn = await reviewer.provider.generate({ messages });
+      if (typeof turn !== "object" || turn === null) throw new TypeError("it answered with no turn");
     } catch (err) {
       return error(`Error: advisor's reviewer model failed: ${describe(err)}`);
     }
