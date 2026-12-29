@@ -1662,7 +1662,7 @@ describe("pricing (R6-H, R6-9)", () => {
   test("a Gemini id Google now routes to a newer model is deprecated and priced as the model that serves it", () => {
     // 2026-12-23: gemini-2.5-pro's own tiered price ended with its shutdown on 2026-12-01.
     for (const p of ["google", "google-openai"]) {
-      for (const [old, now] of [["gemini-2.5-pro", "gemini-3.8-flash"], ["gemini-2.5-flash", "gemini-3.5-flash-lite"], ["gemini-4-argon", "gemini-4-carbon"]] as const) {
+      for (const [old, now] of [["gemini-2.5-pro", "gemini-3.8-flash"], ["gemini-2.5-flash", "gemini-3.5-flash-lite"], ["gemini-4-argon", "gemini-4-carbon"], ["gemini-3.5-flash", "gemini-3.6-flash"], ["gemini-3.7-flash", "gemini-3.8-flash"]] as const) {
         const row = catalog.models.find((m) => m.key === `${p}/${old}`)!;
         expect([row.key, row.status]).toEqual([row.key, "deprecated"]);
         expect(row.pricing!.value).toEqual(catalog.models.find((m) => m.key === `google/${now}`)!.pricing!.value);

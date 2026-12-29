@@ -23,7 +23,7 @@ describe("pricing.value.validUntil", () => {
 
   test("Gemini 3.6, 3.7 and 3.8 Flash, and the ids priced as them, record the introductory price's end: 2027-01-01", () => {
     // https://aistudio.google.com/docs/pricing (read 2026-12-29): "through December 31, 2026", then "starting January 1, 2027"
-    const keys = ["google", "google-openai"].flatMap((p) => ["3.6-flash", "3.7-flash", "3.8-flash", "2.5-pro"].map((v) => `${p}/gemini-${v}`));
+    const keys = ["google", "google-openai"].flatMap((p) => ["3.5-flash", "3.6-flash", "3.7-flash", "3.8-flash", "2.5-pro"].map((v) => `${p}/gemini-${v}`));
     for (const key of keys) expect([key, catalog.models.find((m) => m.key === key)!.pricing!.value.validUntil]).toEqual([key, "2027-01-01T00:00:00Z"]);
     expect(dated.filter((m) => m.providerId !== "openai").map((m) => m.key).sort()).toEqual([...keys].sort());
   });
