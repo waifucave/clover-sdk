@@ -209,6 +209,12 @@ describe("fetchWebPage, the cache, the digest and the converter", () => {
     });
   });
 
+  describe("classifyContentType: the older XML name", () => {
+    test("application/x-xml is text", () => {
+      for (const type of ["application/x-xml", "Application/X-XML; charset=utf-8"]) assert.equal(classifyContentType(type), "text", type);
+    });
+  });
+
   describe("MemoryWebFetchCache", () => {
     test("TTL and byte-weighted LRU eviction", () => {
       let now = 0;
