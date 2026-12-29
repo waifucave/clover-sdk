@@ -290,6 +290,14 @@ describe("Grep (Phase 3, Lane A, Task 4)", () => {
   });
 
   describe("glob and type filters", () => {
+    for (const walk of [false, true]) test(`an exclusion keeps the other files in a ${walk ? "file-by-file" : "native"} search`, async () => {
+      mkdirSync(join(dir, "src"));
+      for (const file of ["notes.md", "main.ts", "src/help.md", "src/lib.ts"]) writeFileSync(join(dir, file), "needle");
+      const ctx = makeCtx(dir, walk ? { sandboxSettings: { filesystem: { denyRead: [join(dir, "unrelated")] } } } : {});
+      const result = parse(await runGrep({ pattern: "needle", glob: "!*.md" }, ctx));
+      expect(result.files).toEqual([join(dir, "main.ts"), join(dir, "src", "lib.ts")]);
+    });
+
     test("`glob` scopes which files are searched", async () => {
       writeFileSync(join(dir, "a.ts"), "needle");
       writeFileSync(join(dir, "a.md"), "needle");
