@@ -1048,7 +1048,7 @@ export async function fetchOpenAiModels(
 }
 
 /** A row that says it is no language model: Together's lists carry these beside the chat models. */
-const OTHER_MODEL_KINDS = new Set(["image", "video", "audio", "transcribe", "embedding", "rerank", "moderation"]);
+const OTHER_MODEL_KINDS = new Set(["image", "video", "audio", "transcribe", "embedding", "rerank", "reranking", "moderation"]);
 
 function isOtherKindOfModel(row: unknown): boolean {
   const type = row !== null && typeof row === "object" ? (row as { type?: unknown }).type : undefined;

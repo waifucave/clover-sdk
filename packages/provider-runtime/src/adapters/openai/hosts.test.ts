@@ -109,6 +109,15 @@ describe("how a host names its models", () => {
   });
 });
 
+describe("Vercel's gateway", () => {
+  test("its models that don't chat are not offered", async () => {
+    // The kinds: https://vercel.com/docs/ai-gateway/models-and-providers
+    globalThis.fetch = (async () => Response.json({ object: "list", data: ["language", "reranking", "embedding", "image", "video"].map((type) => ({ id: `maker/${type}`, type, context_window: 200_000 })) })) as unknown as typeof fetch;
+    const listed = await chat.listModels(testDiscoveryContext({ providerId: "vercel-ai-gateway" }));
+    expect(listed.models).toEqual([{ id: "maker/language", contextWindow: 200_000 }]);
+  });
+});
+
 describe("a host's model list", () => {
   const answers = (body: unknown) => {
     globalThis.fetch = (async () => Response.json(body)) as unknown as typeof fetch;
