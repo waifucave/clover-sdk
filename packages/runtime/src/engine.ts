@@ -180,7 +180,7 @@ import { createHostMessagingPort } from "./messaging/host-port.ts";
 import { computeChildPolicy } from "./permissions/auto/inheritance.ts";
 import { withToolWords } from "./tools/tool-words.ts";
 import { currentToolName as resolveCurrentToolName, inheritDefinitionTools } from "./tools/current-tool-name.ts";
-import { PolicyStateStore, WinterPermissionError, assertKnownPermissionMode, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
+import { PolicyStateStore, WinterPermissionError, initialPermissionPolicy, isPermissionMode, BUBBLE_PERMISSION_MODE } from "./permissions/policy-state.ts";
 import { emptyRuleSet, buildSdkSourcedEntries, flushHookAuditJournals, sourceRule, type SourcedRuleEntry } from "./permissions/ruleset.ts";
 import { escapeFileRulePathSegment, FileRuleCompileError, fileRuleRootAnchor, windowsFileRulePlacementNotices } from "./permissions/file-rules.ts";
 import { createBridgePromptStage } from "./permissions/prompt-stage.ts";
@@ -2879,8 +2879,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // A file can come from a newer runtime. Only an unknown file default falls
   // back to plan, the strictest prompting mode. Explicit options stay strict.
   const savedMode = settingsRules?.defaultMode;
-  const unknownSavedMode = config.permissionMode === undefined && savedMode !== undefined && !isPermissionMode(savedMode);
-  const initialMode = unknownSavedMode ? "plan" : assertKnownPermissionMode(config.permissionMode ?? savedMode);
+  const { mode: initialMode, allowBypass, unknownSavedMode } = initialPermissionPolicy(config, savedMode);
   // Task 8 (P3 close-out, "Baseline read denial" MUST; WS-12 §2 / D6): the sole baseline read
   // denial -- `~/.winter/run` -- enforced at the TOOL-FENCE layer (the standing evaluator's own
   // Read-deny machinery, WS-07 §3.1), independent of whether a call ever reaches the OS sandbox at
@@ -3126,7 +3125,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     getDefaultMessagingRuntime()?.adapter.firePeerIdleTransition(buildSessionAddress(config.sessionId));
   }
   const bypassGate = {
-    allowDangerouslySkipPermissions: config.allowDangerouslySkipPermissions === true,
+    allowDangerouslySkipPermissions: allowBypass,
     // C1: WS-07 §6.4's veto binds from ANY tier, not only from `Options`. Restrictive, so no trust
     // question arises and `true` anywhere wins.
     disableBypassPermissionsMode: config.permissions?.disableBypassPermissionsMode === true || settingsRules?.disableBypassPermissionsMode === true,
@@ -4137,7 +4136,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       sessionRoot,
       home: permissionHome,
       trustedWorkspace,
-      sessionBypassEnabled: config.allowDangerouslySkipPermissions === true,
+      sessionBypassEnabled: allowBypass,
       ...(additionalDirectories !== undefined ? { additionalDirectories } : {}),
       // Phase 5 Task 8 (rider 18): every name a skill answers to, out of THIS session's own skill
       // runtime -- keyed exactly as the Skill executor reads it, so a `Skill(...)` rule and the
@@ -6574,8 +6573,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     output.write({ type: "data", ...buildSdkInitMessage() } as Parameters<typeof output.write>[0]);
     if (ruleNoticesStarted) return;
     ruleNoticesStarted = true;
-    if (unknownSavedMode) {
-      const content = `The saved permission mode ${JSON.stringify(savedMode)} is unknown, so this session started in plan mode.`;
+    if (unknownSavedMode && savedMode !== undefined) {
+      const shown = Array.from(savedMode.slice(0, 160)).slice(0, 80).join("");
+      const label = JSON.stringify(shown);
+      const preview = label.length > 120 || shown.length < savedMode.length ? label.slice(0, 120) + " (shortened)" : label;
+      const suffix = config.allowDangerouslySkipPermissions ? " with permission checks enabled" : "";
+      const content = `The saved permission mode ${preview} is unknown, so this session started in plan mode${suffix}.`;
       output.write({ type: "data", message: { type: "system", subtype: "informational", content, level: "warning", uuid: randomUUID(), session_id: config.sessionId } });
     }
     sayRuleNotices();

@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- When query leaves the permission mode unset, saved settings apply. An unknown mode starts in plan mode with permission checks enabled and a bounded warning.
 - A session with an unknown saved permission mode starts in plan mode, names the unrecognized value once and leaves settings unchanged.
 - When the configured reviewer is unavailable, auto mode requests approval once for the action. Without approval the action stays blocked.
 - Tool denials keep saved command arguments and path patterns out of the model's explanation. The host still receives the matched rule.

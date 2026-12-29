@@ -1269,7 +1269,8 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     sessionId: options.sessionId ?? randomUUID(),
     cwd: options.cwd ?? process.cwd(),
     model: options.model ?? "sonnet",
-    permissionMode: options.permissionMode ?? "default",
+    // Omission lets the runtime use the saved mode. An explicit default still overrides it.
+    ...(options.permissionMode !== undefined ? { permissionMode: options.permissionMode } : {}),
     ...(options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}),
     ...(options.resume !== undefined ? { resume: options.resume } : {}),
     ...(options.continue !== undefined ? { continue: options.continue } : {}),

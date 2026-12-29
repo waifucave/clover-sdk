@@ -77,6 +77,16 @@ export function assertKnownPermissionMode(mode: string | undefined): PermissionM
   return mode;
 }
 
+/** Only a saved default may be unknown. Never turn its fallback into a bypass-enabled plan. */
+export function initialPermissionPolicy(config: { permissionMode?: string; allowDangerouslySkipPermissions?: boolean }, saved?: string) {
+  const unknownSavedMode = config.permissionMode === undefined && saved !== undefined && !isPermissionMode(saved);
+  return {
+    mode: unknownSavedMode ? "plan" as const : assertKnownPermissionMode(config.permissionMode ?? saved),
+    allowBypass: !unknownSavedMode && config.allowDangerouslySkipPermissions === true,
+    unknownSavedMode,
+  };
+}
+
 export interface BypassGateConfig {
   allowDangerouslySkipPermissions: boolean;
   disableBypassPermissionsMode: boolean;
