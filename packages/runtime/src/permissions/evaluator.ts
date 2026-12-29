@@ -3131,9 +3131,13 @@ async function evaluateStages(call: PermissionCall, ctx: EvaluationContext): Pro
       };
     }
     // Keep provider diagnostics private. This text is for an existing approval prompt.
-    reviewReason = verdict.fallbackToPrompt
-      ? "Automatic review is paused after repeated blocks. Please review this action."
-      : "The automatic review returned no decision. Please review this action.";
+    if (ctx.autoEngine === NO_OPINION_AUTO_ENGINE || verdict.reasonCode === "p2_no_real_classifier") {
+      reviewReason = "This action needs your approval in plan mode.";
+    } else {
+      reviewReason = verdict.fallbackToPrompt
+        ? "Automatic review is paused after repeated blocks. Please review this action."
+        : "The automatic review returned no decision. Please review this action.";
+    }
   }
 
   // --- Stage 6: canUseTool -------------------------------------------------------------------

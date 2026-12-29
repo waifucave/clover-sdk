@@ -2041,6 +2041,18 @@ describe("Task 12 — auto mode arm: 3-consecutive/20-total fallback, end-to-end
     }
   });
 
+  test("plan prompts without a reviewer never claim a review took place", async () => {
+    const prompt = spyPromptStage(() => ({ decision: "deny", message: "later" }));
+    const ctx = baseCtx({
+      policy: policy({ mode: "plan" }), promptStage: prompt.stage,
+      autoEngine: createAutoEngine({ sessionId: "no-reviewer" }),
+    });
+    const result = await evaluate(call("Bash", { command: "npm test" }), ctx);
+    expect(result.decision).toBe("deny");
+    expect(prompt.calls).toHaveLength(1);
+    expect(prompt.calls[0]!.meta.decisionReason).toBe("This action needs your approval in plan mode.");
+  });
+
   test("a plan command with no reviewer verdict asks once and explains why approval is needed", async () => {
     for (const reasonCode of ["provider_error", "timeout", "refusal"]) {
       const classifier = createScriptedClassifier({ verdict: "no_verdict", reasonCode });
