@@ -48,6 +48,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Messaging: `releaseAccepted` with a negative count, or one that is no number, releases nothing. The count of accepted messages went wrong.
 - `findMedia`, `pageTitle`, `pickVariant`: a page of many tags that never close, or a playlist of many variant lines, is read in one pass. A few hundred KB took many seconds.
 - Exa `search`: a `resolveKey` that never answers ends with the signal, as `aborted`. The search waited forever.
+- `fetchWebPage`: a cache whose `get` or `set` never answers is waited for no longer than `timeoutMs` or the `signal`, and is then a miss. The call never ended.
 
 ## 0.0.164
 
