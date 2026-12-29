@@ -2504,6 +2504,10 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       if (material.kind !== "api-key" && material.kind !== "bearer" && material.kind !== "oauth") {
         return { ok: false, code: "unsupported", message: `the Anthropic Messages adapter cannot validate credential material of kind "${material.kind}"` };
       }
+      if (ctx.connection.providerId === "azure-anthropic") {
+        // Microsoft Foundry has no Models API: there is nothing that checks a key alone, and a 404 is no verdict on it.
+        return { ok: false, code: "unsupported", message: "Claude in Microsoft Foundry has no Models API, so the credential resolves but has not been verified" };
+      }
       const endpoint = resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
       const headers = await buildHeaders({ ...ctx, authRef: ref }, undefined, endpoint.policy, opts, false, identityFor(ctx));
       try {
