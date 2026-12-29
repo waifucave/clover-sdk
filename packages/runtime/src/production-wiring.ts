@@ -61,7 +61,7 @@ import { registerSkillSessionRuntime, clearSkillSessionRuntime } from "./skills/
 import { FilesystemCommandResolver } from "./commands/resolver.ts";
 import { slashCommandNames } from "./commands/builtins-listing.ts";
 import { settingsHookSourceInputs, pluginHookEntries } from "./settings/loaders/hooks.ts";
-import { buildHookEntriesFromSettings } from "./hooks/from-config.ts";
+import { buildHookEntriesFromSettings, hostHookTimeoutNotes } from "./hooks/from-config.ts";
 import type { SourcedHookEntry } from "./hooks/registry.ts";
 import { loadGlobalConfigMcp, loadProjectMcpConfig, settingsMcpServerSources } from "./settings/loaders/mcp-config.ts";
 import { pluginMcpServerSources } from "./settings/loaders/plugin-mcp.ts";
@@ -1151,6 +1151,12 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   for (const rejection of [...settingsHooks.rejected, ...pluginHooks.rejected]) {
     warnings.push(`hook block from ${rejection.source}${rejection.path !== undefined ? ` (${rejection.path})` : ""} was rejected: ${rejection.reason}`);
   }
+  // Hooks that run, though not quite as they were written: a note, never a rejection. The host's own
+  // hooks (`config.hooks`) are the engine's to register; what is said about them is said here with the rest.
+  for (const { source, path, note } of [...settingsHooks.notes, ...pluginHooks.notes]) {
+    warnings.push(`note on a hook block from ${source}${path !== undefined ? ` (${path})` : ""}: ${note}`);
+  }
+  for (const note of hostHookTimeoutNotes(config.hooks)) warnings.push(`note on a hook from the host's options: ${note}`);
   const extraHookEntries: SourcedHookEntry[] = [...settingsHooks.entries, ...pluginHooks.entries];
 
   // (9) MCP SOURCES, in Lane S's stated precedence. The host's own explicit `config.mcpServers` is
