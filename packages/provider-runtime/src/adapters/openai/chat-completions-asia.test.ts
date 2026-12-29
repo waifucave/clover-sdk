@@ -505,3 +505,11 @@ describe("Sarvam's short default", () => {
     expect((await bodyOf("sarvam/sarvam-105b", { maxOutputTokens: 100 }))["max_tokens"]).toBe(100);
   });
 });
+
+describe("CLOVA Studio's short default", () => {
+  test("is replaced by the row's own limit, in the field its model takes", async () => {
+    const thinking = await bodyOf("clova-studio/HCX-007");
+    expect([thinking["max_completion_tokens"], thinking["max_tokens"]]).toEqual([32768, undefined]);
+    expect((await bodyOf("clova-studio/HCX-005"))["max_tokens"]).toBe(4096);
+  });
+});

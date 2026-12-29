@@ -833,8 +833,9 @@ function budgetFieldFor(providerId: string, descriptor: WinterModelDescriptor | 
 const ARK_HOSTS = new Set(["doubao", "volcengine"]);
 const ARK_MAX_COMPLETION_TOKENS = 65_536;
 // Makers whose answer stops short when no limit is sent, so the row's own is: Sarvam 2,048
-// (https://docs.sarvam.ai/api-reference-docs/chat/chat-completions).
-const SHORT_DEFAULT_HOSTS: ReadonlySet<string> = new Set(["sarvam"]);
+// (https://docs.sarvam.ai/api-reference-docs/chat/chat-completions), CLOVA Studio 512
+// (https://api.ncloud-docs.com/docs/en/clovastudio-openaicompatibility).
+const SHORT_DEFAULT_HOSTS: ReadonlySet<string> = new Set(["sarvam", "clova-studio"]);
 
 /** The limit a turn asks for, and the field it goes in: the host's own, except on Ark, where none means a short answer. */
 function outputBudgetFor(requested: number | undefined, providerId: string, descriptor: WinterModelDescriptor | undefined): { field: "max_tokens" | "max_completion_tokens"; value: number } | undefined {
