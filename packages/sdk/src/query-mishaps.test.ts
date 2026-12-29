@@ -121,3 +121,10 @@ test("query() needs no options where a brand is installed", async () => {
   }
   expect(thrown).not.toBeInstanceOf(TypeError);
 });
+
+test("a prompt stream without a single item ends the query without an error", async () => {
+  async function* prompts(): AsyncGenerator<string> {}
+  const { seen, thrown } = await read(query({ prompt: prompts(), options: options() }));
+  expect(thrown).toBeUndefined();
+  expect(seen).toEqual(["system"]);
+});
