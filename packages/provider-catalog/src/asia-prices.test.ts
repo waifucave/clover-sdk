@@ -120,3 +120,21 @@ describe("Kimi K3.2 Flash", () => {
     }
   });
 });
+
+// A figure carried over from an earlier reading says when it was read, not when its tiers were written in.
+describe("figures not read again on 2026-12-29", () => {
+  test("keep their own instant", () => {
+    const carried = [
+      ...["baidu", "qianfan", "qianfan-anthropic"].map((p) => `${p}/ernie-5.0`),
+      ...["exp", "latest", "preview"].flatMap((v) => [`qianfan/ernie-5.0-thinking-${v}`, `qianfan-anthropic/ernie-5.0-thinking-${v}`]),
+      "doubao/doubao-seed-2-0-code-preview-260215",
+      "doubao/doubao-seed-1-8-251228",
+      ...["qwen3.5-122b-a10b", "qwen3.5-397b-a17b", "qwen3-coder-next", "qwen3-coder-plus"].flatMap((m) => [`alibaba-cn/${m}`, `alibaba-cn-anthropic/${m}`]),
+      ...["qwen3-coder-next", "qwen3-coder-plus"].flatMap((m) => [`alibaba/${m}`, `alibaba-anthropic/${m}`]),
+    ];
+    for (const key of carried) {
+      const price = catalog.models.find((m) => m.key === key)!.pricing!;
+      expect([key, price.observedAt < "2026-12-29"]).toEqual([key, true]);
+    }
+  });
+});

@@ -36384,7 +36384,7 @@
         "source": "official-doc",
         "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-plus (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-09-25T09:40:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any"
@@ -36499,7 +36499,7 @@
         "source": "official-doc",
         "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-next (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-09-25T09:40:00Z"
       },
       "unsupportedParameters": [
         "tool_choice.any"
@@ -37976,7 +37976,7 @@
         "source": "official-doc",
         "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-plus (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-09-25T09:40:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -38095,7 +38095,7 @@
         "source": "official-doc",
         "sourceRef": "https://www.alibabacloud.com/help/en/model-studio/qwen3-coder-next (read 2026-09-27), Singapore, USD per 1M tokens, tiered by input length",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-09-25T09:40:00Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -39617,8 +39617,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [
         "tool_choice.any"
@@ -39732,8 +39732,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [
         "tool_choice.any"
@@ -41214,8 +41214,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -41333,8 +41333,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-27), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -41449,8 +41449,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -41565,8 +41565,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://help.aliyun.com/zh/model-studio/model-pricing (figures read 2026-09-19), China (Beijing), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T12:31:56.381Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -51955,8 +51955,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T09:59:30Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -52161,8 +52161,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T09:59:30Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -52255,8 +52255,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T09:59:30Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -52971,8 +52971,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T09:59:30Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -53066,8 +53066,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T09:59:30Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -53161,8 +53161,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T09:59:30Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -53255,8 +53255,8 @@
         },
         "source": "official-doc",
         "sourceRef": "https://cloud.baidu.com/doc/qianfan-docs/s/Jm8r1826a (figures read 2026-09-19 and 2026-09-25; the page no longer lists ERNIE 5.0): CNY per 1M tokens, 6/24 up to 32k and 10/40 up to 128k; USD = CNY x 0.149",
-        "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "confidence": "inferred",
+        "observedAt": "2026-09-25T09:59:30Z"
       },
       "unsupportedParameters": [],
       "status": "candidate"
@@ -93977,7 +93977,7 @@
         "source": "official-doc",
         "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (figures read 2026-09-27; not on the part of the page read 2026-12-29), CNY per 1M tokens, tiered by input length; up to 32k the output is 2.0 only for an answer of 200 tokens or fewer, so the rate for a longer one (8.0) is recorded; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-09-27T00:00:00Z"
       }
     },
     {
@@ -94095,7 +94095,7 @@
         "source": "official-doc",
         "sourceRef": "https://www.volcengine.com/docs/82379/1099320 (figures read 2026-09-27; not on the part of the page read 2026-12-29), CNY per 1M tokens, tiered by input length; USD = CNY x 0.149",
         "confidence": "declared",
-        "observedAt": "2026-12-29T18:00:00Z"
+        "observedAt": "2026-09-27T00:00:00Z"
       }
     },
     {
