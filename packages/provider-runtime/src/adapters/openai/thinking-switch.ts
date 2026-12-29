@@ -39,9 +39,13 @@ const INTERN: SwitchRule = { field: "thinking_mode", models: /^intern-s/ };
 // https://longcat.chat/platform/docs/api/chat
 const LONGCAT: SwitchRule = { field: "thinking", models: /^LongCat-/ };
 
+// https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/: the 3.0, 3.1 and 3.2 series.
+const LING: SwitchRule = { field: "thinking", models: /^Ling-3\.[0-2]/ };
+
 const RULES: ReadonlyMap<string, SwitchRule> = new Map([
   ["deepseek", DEEPSEEK],
   ["internlm", INTERN],
+  ["ant-ling", LING],
   ["longcat", LONGCAT],
   ...["zai", "zai-coding", "zhipu", "zhipu-coding"].map((id) => [id, GLM] as const),
   ...["moonshot", "moonshot-cn"].map((id) => [id, KIMI] as const),

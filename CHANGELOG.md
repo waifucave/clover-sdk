@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Thinking off and on reaches Ant Ling's Ling 3 models.
 - Thinking off and on reaches LongCat.
 - Thinking off and on reaches InternLM as `thinking_mode`.
 - InternLM answers whole when tools are declared, which it requires; a tool turn was asked for as a stream.

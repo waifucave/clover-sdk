@@ -472,3 +472,10 @@ describe("LongCat's thinking", () => {
     expect([(await bodyOf("longcat/LongCat-2.5", OFF))["thinking"], (await bodyOf("longcat/LongCat-2.5", ON))["thinking"]]).toEqual([{ type: "disabled" }, { type: "enabled" }]);
   });
 });
+
+// `thinking.type`, "the 3.0, 3.1 and 3.2 series": https://developer.ant-ling.com/zh-CN/docs/api-reference/chat/openai/
+describe("Ant Ling's thinking", () => {
+  test("off and on are sent on the Ling 3 series only", async () => {
+    expect([(await bodyOf("ant-ling/Ling-3.1-flash", OFF))["thinking"], (await bodyOf("ant-ling/Ling-3.0-flash", ON))["thinking"], (await bodyOf("ant-ling/Ring-2.6-1T", OFF))["thinking"]]).toEqual([{ type: "disabled" }, { type: "enabled" }, undefined]);
+  });
+});
