@@ -55089,7 +55089,18 @@
         "tool_choice.tool"
       ],
       "status": "candidate",
-      "canonicalModelId": "hy4-flash"
+      "canonicalModelId": "hy4-flash",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.0745,
+          "outputPerMTokUsd": 0.298,
+          "cacheReadPerMTokUsd": 0.00298
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "tencent-tokenhub/hy4",
@@ -55195,7 +55206,18 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.894,
+          "outputPerMTokUsd": 2.682,
+          "cacheReadPerMTokUsd": 0.0447
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "tencent-tokenhub/hy3",
@@ -55703,7 +55725,18 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
-      "canonicalModelId": "hy4-flash"
+      "canonicalModelId": "hy4-flash",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.0745,
+          "outputPerMTokUsd": 0.298,
+          "cacheReadPerMTokUsd": 0.00298
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "tencent-tokenhub-anthropic/hy4",
@@ -55795,7 +55828,18 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.894,
+          "outputPerMTokUsd": 2.682,
+          "cacheReadPerMTokUsd": 0.0447
+        },
+        "source": "official-doc",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "tencent-tokenhub-anthropic/hy3",
@@ -56287,7 +56331,18 @@
         "tool_choice.tool"
       ],
       "status": "candidate",
-      "canonicalModelId": "hy4-flash"
+      "canonicalModelId": "hy4-flash",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.07,
+          "outputPerMTokUsd": 0.281,
+          "cacheReadPerMTokUsd": 0.003
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "tencent-tokenhub-intl/hy4",
@@ -56393,7 +56448,18 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "tencent-tokenhub-intl/hy3",
@@ -56727,7 +56793,18 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
-      "canonicalModelId": "hy4-flash"
+      "canonicalModelId": "hy4-flash",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.07,
+          "outputPerMTokUsd": 0.281,
+          "cacheReadPerMTokUsd": 0.003
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "tencent-tokenhub-intl-anthropic/hy4",
@@ -56819,7 +56896,18 @@
         "continuation": "none"
       },
       "unsupportedParameters": [],
-      "status": "candidate"
+      "status": "candidate",
+      "pricing": {
+        "value": {
+          "inputPerMTokUsd": 0.834,
+          "outputPerMTokUsd": 2.501,
+          "cacheReadPerMTokUsd": 0.042
+        },
+        "source": "official-doc",
+        "sourceRef": "https://www.tencentcloud.com/document/product/1300/78937 (read 2026-12-29), USD per 1M tokens",
+        "confidence": "declared",
+        "observedAt": "2026-12-29T18:00:00Z"
+      }
     },
     {
       "key": "tencent-tokenhub-intl-anthropic/hy3",

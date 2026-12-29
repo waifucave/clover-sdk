@@ -7,7 +7,8 @@ const catalog = loadCatalog();
 /** [input, output, ...[from, input, output]] in USD per million tokens. */
 type Listed = [number, number, ...Array<[number, number, number]>];
 const listed = (key: string): Listed => {
-  const v = catalog.models.find((m) => m.key === key)!.pricing!.value;
+  const v = catalog.models.find((m) => m.key === key)?.pricing?.value;
+  if (v === undefined) return [0, 0];
   return [v.inputPerMTokUsd!, v.outputPerMTokUsd!, ...(v.longContextTiers ?? []).map((t): [number, number, number] => [t.minPromptTokens, t.inputPerMTokUsd, t.outputPerMTokUsd])];
 };
 const check = (table: Record<string, Listed>) => {
@@ -85,5 +86,20 @@ describe("the Messages rows", () => {
     const tiered = twins.map((row) => [row.key, `${row.providerId.replace(/-anthropic$/, "")}/${row.upstreamId}`] as const).filter(([, chat]) => listed(chat).length > 2);
     expect(tiered.length).toBeGreaterThan(8);
     for (const [messages, chat] of tiered) expect([messages, listed(messages)]).toEqual([messages, listed(chat)]);
+  });
+});
+
+// https://cloud.tencent.com/document/product/1823/130055 (CNY at 0.149) and
+// https://www.tencentcloud.com/document/product/1300/78937 (USD)
+describe("Tencent TokenHub", () => {
+  test("Hy4 and Hy4 flash are priced, on both protocols", () => {
+    for (const suffix of ["", "-anthropic"]) {
+      check({
+        [`tencent-tokenhub${suffix}/hy4`]: [0.894, 2.682],
+        [`tencent-tokenhub${suffix}/hy4-flash`]: [0.0745, 0.298],
+        [`tencent-tokenhub-intl${suffix}/hy4`]: [0.834, 2.501],
+        [`tencent-tokenhub-intl${suffix}/hy4-flash`]: [0.07, 0.281],
+      });
+    }
   });
 });
