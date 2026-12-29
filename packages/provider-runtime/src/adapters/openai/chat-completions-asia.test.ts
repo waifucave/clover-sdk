@@ -427,3 +427,25 @@ describe("makers that only define max_tokens", () => {
     }
   });
 });
+
+// "No streaming when tools are used": https://internlm.intern-ai.org.cn/doc/docs/Chat/
+describe("InternLM with tools", () => {
+  const tools = [{ name: "weather", description: "The weather.", inputSchema: { type: "object", properties: {} } }];
+  const whole = {
+    id: "1",
+    model: "intern-s1",
+    choices: [{ index: 0, message: { role: "assistant", content: "", tool_calls: [{ id: "call_1", type: "function", function: { name: "weather", arguments: "{}" } }] }, finish_reason: "tool_calls" }],
+    usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 },
+  };
+  test("asks for the answer whole and reads its tool call", async () => {
+    const seen = stubFetch({ status: 200, body: whole });
+    const events = await turn("internlm/intern-s1", { tools });
+    expect([seen.bodies[0]!["stream"], seen.bodies[0]!["stream_options"], ending(events)]).toEqual([false, undefined, "tool_use"]);
+    expect(events.filter((e) => e.type === "tool_call_start" || e.type === "usage").map((e) => e.type).sort()).toEqual(["tool_call_start", "usage"]);
+  });
+  test("streams when there are no tools", async () => {
+    const seen = stubFetch(DONE_ANSWER);
+    await turn("internlm/intern-s1");
+    expect(seen.bodies[0]!["stream"]).toBe(true);
+  });
+});

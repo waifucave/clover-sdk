@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- InternLM answers whole when tools are declared, which it requires; a tool turn was asked for as a stream.
 - iFlytek, InternLM, SiliconFlow, LongCat and Sarvam get the output limit as `max_tokens`, the only field they define.
 - An iFlytek Spark refusal is shown, and a history too long asks for compaction; it read as a cut stream.
 - iFlytek Spark is asked for its tool calls in the array form (`tool_calls_switch`); without it a call came back as one object and was not run.

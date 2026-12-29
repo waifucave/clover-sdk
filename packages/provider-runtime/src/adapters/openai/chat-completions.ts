@@ -846,6 +846,15 @@ function outputBudgetFor(requested: number | undefined, providerId: string, desc
 
 const SPARK_HOSTS: ReadonlySet<string> = new Set(["iflytek", "sparkdesk"]);
 
+/** Whether this request can be streamed. InternLM does not stream when tools are declared:
+ *  https://internlm.intern-ai.org.cn/doc/docs/Chat/ (read 2026-12-29). */
+function streamsAnswer(providerId: string, toolCount: number): boolean {
+  return providerId !== "internlm" || toolCount === 0;
+}
+
+/** The wait for the headers of an answer that is sent whole, which arrive only when the model has finished. */
+const WHOLE_ANSWER_TIMEOUT_MS = 600_000;
+
 /** The chat request body. */
 export function buildChatBody(
   req: TurnRequest,
@@ -888,9 +897,9 @@ export function buildChatBody(
   return {
     model: req.model,
     messages,
-    stream: true,
+    stream: streamsAnswer(providerId, tools.length),
     // Mistral's ChatCompletionRequest has no stream_options. Other surfaces opt into the usage tail.
-    ...(!THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
+    ...(streamsAnswer(providerId, tools.length) && !THINK_CHUNK_PROVIDERS.has(providerId) && !descriptor?.unsupportedParameters.includes("stream_options") ? { stream_options: { include_usage: true } } : {}),
     // iFlytek returns tool calls as one object unless asked for OpenAI's array (`tool_calls_switch`, default false):
     // https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html (read 2026-12-29).
     ...(tools.length > 0 && SPARK_HOSTS.has(providerId) ? { tool_calls_switch: true } : {}),
@@ -1372,11 +1381,12 @@ export async function* chatTurn(
     return;
   }
 
+  const whole = !streamsAnswer(ctx.connection.providerId, req.tools?.length ?? 0);
   let response: Response;
   try {
     response = yield* pumpOpenStream(
       queue,
-      { url, headers, body, policy: endpoint.policy, ctx, options, signal: req.signal },
+      { url, headers, body, policy: endpoint.policy, ctx, options: whole ? { ...options, headerTimeoutMs: Math.max(options.headerTimeoutMs ?? 0, WHOLE_ANSWER_TIMEOUT_MS) } : options, signal: req.signal },
       policy,
       (event) => queue.push(event),
     );
@@ -1388,8 +1398,22 @@ export async function* chatTurn(
     yield { type: "error", error: { code: "network", message: "the provider returned no response body", retryable: false } };
     return;
   }
-  // Such a maker can also refuse with one JSON document on a 200 where a stream was asked for.
   const frameRefusal = frameRefusalFor(ctx.connection.providerId);
+  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, captureEncryptedReasoning: captureEncrypted, ...(frameRefusal !== undefined ? { frameRefusal } : {}), reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
+  if (whole && response.headers.get("content-type")?.includes("application/json")) {
+    try {
+      const text = await response.text();
+      policy.commit();
+      for (const event of [...mapper.map(text), ...mapper.finish()]) {
+        yield event;
+        if (event.type === "done" || event.type === "error") return;
+      }
+    } catch (err) {
+      yield errorEvent(err);
+    }
+    return;
+  }
+  // Such a maker can also refuse with one JSON document on a 200 where a stream was asked for.
   let stream = response.body;
   if (frameRefusal !== undefined && response.headers.get("content-type")?.includes("application/json")) {
     try {
@@ -1406,7 +1430,6 @@ export async function* chatTurn(
     }
   }
 
-  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, captureEncryptedReasoning: captureEncrypted, ...(frameRefusal !== undefined ? { frameRefusal } : {}), reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
   try {
     for await (const sse of parseSse(stream, {
       stallTimeoutMs: ctx.stallTimeoutMs,
