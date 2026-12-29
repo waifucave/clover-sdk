@@ -429,10 +429,13 @@ function isParseableJson(text: string): boolean {
   }
 }
 
-/** Whether a message's content, or the content of one of its tool results, holds a bare `null` where a block belongs. */
-function hasNullBlock(message: unknown): boolean {
-  const content = (message as { content?: unknown } | null | undefined)?.content;
-  return Array.isArray(content) && content.some((block: unknown) => block === null || hasNullBlock(block));
+/** Takes a bare `null` out of a message's content, and out of its tool results' content: it holds nothing, and a message is not refused for it. */
+function dropNullBlocks(message: unknown): void {
+  if (typeof message !== "object" || message === null) return;
+  const holder = message as { content?: unknown };
+  if (!Array.isArray(holder.content)) return;
+  if (holder.content.includes(null)) holder.content = holder.content.filter((block: unknown) => block !== null);
+  for (const block of holder.content as unknown[]) dropNullBlocks(block);
 }
 
 function decodeCompleteLines(buf: Buffer, jsonlPath: string): SessionStoreEntry[] {
@@ -453,7 +456,7 @@ function decodeCompleteLines(buf: Buffer, jsonlPath: string): SessionStoreEntry[
       throw new WinterStoreError(`session transcript ${jsonlPath} has a line that is not JSON at line ${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
     }
     if (entry === null) throw new WinterStoreError(`session transcript ${jsonlPath} has a line that holds no entry (null) at line ${i + 1}`);
-    if (hasNullBlock(entry.message)) throw new WinterStoreError(`session transcript ${jsonlPath} has a message with an empty content block (null) at line ${i + 1}`);
+    dropNullBlocks(entry.message);
     entries.push(entry);
   }
   return entries;

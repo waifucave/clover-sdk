@@ -6,6 +6,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ## Unreleased
 
+- `imagePluginHandlers({ provider, auth, name })`: OpenAI's and Google's image models as the `ready`, `models`, `quote` and `draw` a plugin that owns the key exports. `draw` is a stream: a line of JSON, then the pictures' bytes. A refusal is one plain sentence.
 - The mock provider counts a resumed agent’s report consistently across transports regardless of elapsed time.
 - Background task updates list the session’s own work, including tasks started by its agents, when several sessions run in one process.
 - `run`: a child stopped by its timeout or its signal is answered when it is gone, with what it had written. A program that child had started kept the call waiting until it ended too.
@@ -15,7 +16,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - The review before a model switch reads a compaction boundary without its summary as resuming does: it cuts nothing, and the turns before it count.
 - The runtime's wait for its last output to be taken ends when nobody has taken any of it for ten minutes. A host that kept the pipe open and stopped reading held it forever.
 - A write to a session's file that fails partway (a full disk) is cut off again, so the session goes on and opens later. The next line was glued to the broken one, and the session could not be resumed.
-- A session file with a bare `null` for a line or for a content block is refused with the same `WinterStoreError` as a line that is not JSON, naming the file and the line, by resuming, reading and forking. It was a plain type error.
+- A session file with a bare `null` among a message's blocks is read without it, by resuming too, which failed on such a file. One with a bare `null` for a line is refused with the same `WinterStoreError` as a line that is not JSON, naming the file and the line; it was a plain type error.
 - A finished agent that `SendMessage` starts again reports to its parent when it is done, once per resumed run and in the form of a first report, also after the parent session was resumed. Each resumed run is a background task of its own: it has its own `task_started` and `task_notification`, a session whose input is closed waits for it, and the answer of `SendMessage` names it (`taskId`). It ran and nobody heard of it.
 - A background agent that ended because the subagent that started it finished says so ("stopped because the agent that started it finished"). It said "stopped by request". A subagent that starts background work is told that the work ends with its reply.
 - When the conversation can no longer be written to its file (a full disk), the host gets one `informational` message with level `warning` that says so and why, and another only after a write succeeded in between. The turns go on, as before. The failure was silent.
@@ -203,7 +204,6 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Ideogram's image models: 4.6 and 4.5.
 - `makeImages({ model, prompt, images?, mask?, size?, aspectRatio?, quality?, count?, format?, transparent?, apiKey? })` in `@waifucave/clover-provider-runtime` makes pictures with OpenAI's and Google's image models. What a model's row doesn't list is refused before anything is sent.
 - A stop while a picture or a transcription is arriving is reported as `aborted`, like a stop before it. A picture has ten minutes to begin and five to arrive (`timeoutMs`, `bodyTimeoutMs`).
-- `imagePluginHandlers({ provider, auth, name })`: OpenAI's and Google's image models as the `ready`, `models`, `quote` and `draw` a plugin that owns the key exports. `draw` is a stream: a line of JSON, then the pictures' bytes. A refusal is one plain sentence.
 
 ### Asian providers
 
