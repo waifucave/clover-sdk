@@ -8,6 +8,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 
 ### Asian providers
 
+- Tencent TokenHub International uses the international site's own address (`tokenhub-intl.tencentcloudmaas.com`). An account made on the China site, using its Singapore region, has to set `tokenhub-intl.tencentmaas.com` itself.
 - GLM-5.2 has its Alibaba Model Studio price in both regions.
 - Tencent TokenHub's Hy4 and Hy4 flash have their list prices, in China and internationally.
 - Alibaba's and Baidu's Messages rows carry the same length tiers as their chat rows; a long prompt there was counted at the short rate.
