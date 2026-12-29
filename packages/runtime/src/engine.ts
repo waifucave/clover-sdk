@@ -1158,7 +1158,7 @@ export interface ProviderUsage {
   cacheWriteTokens?: number;
   /** WS-23: the 1-hour-lifetime SUBSET of `cacheWriteTokens` (provider-runtime's `usage` event says why). */
   cacheWrite1hTokens?: number;
-  /** 0.0.154: the 12-hour SUBSET of `cacheWriteTokens` (OpenAI), for the cost alone. */
+  /** 0.0.154: the 12-hour SUBSET of `cacheWriteTokens` (OpenAI). */
   cacheWrite12hTokens?: number;
   /** WS-23: the provider's own verdict on where this request's prefix diverged from the previous one. */
   cacheMiss?: { type: string; missedInputTokens?: number };
@@ -10235,7 +10235,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // claude's per-turn `result.usage` (fresh per prompt in SDK mode):
     // the sum of THIS turn's main-loop generations -- not a subagent's, not a tool's inner pass, which
     // land on `modelUsage` instead. Stamped on this turn's terminal result, priced row or not.
-    const turnUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation_1h_input_tokens: 0, reasoning_tokens: 0 };
+    const turnUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation_1h_input_tokens: 0, cache_creation_5m_input_tokens: 0, reasoning_tokens: 0 };
     // 0.0.108: the speed this turn's latest generation on a faster mode's row really ran at (absent: standard), and the
     // notes already shown this turn (each once).
     let turnSpeed: WireResultUsage["speed"] = "standard";
@@ -10259,8 +10259,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       output_tokens: turnUsage.output_tokens,
       server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 },
       service_tier: "standard",
-      // WS-23: the lifetime split the provider reported (the 1-hour share is a subset of the writes).
-      cache_creation: { ephemeral_1h_input_tokens: turnUsage.cache_creation_1h_input_tokens, ephemeral_5m_input_tokens: turnUsage.cache_creation_input_tokens - turnUsage.cache_creation_1h_input_tokens },
+      // The wire has only two lifetime fields. Other lifetimes contribute to the total alone.
+      cache_creation: { ephemeral_1h_input_tokens: turnUsage.cache_creation_1h_input_tokens, ephemeral_5m_input_tokens: turnUsage.cache_creation_5m_input_tokens },
       inference_geo: "",
       iterations: [],
       speed: turnSpeed,
@@ -10692,8 +10692,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           turnUsage.output_tokens += turn.usage.outputTokens;
           turnContextTokens = turn.usage.inputTokens + (turn.usage.cacheReadTokens ?? 0) + (turn.usage.cacheWriteTokens ?? 0);
           turnUsage.cache_read_input_tokens += turn.usage.cacheReadTokens ?? 0;
-          turnUsage.cache_creation_input_tokens += turn.usage.cacheWriteTokens ?? 0;
-          turnUsage.cache_creation_1h_input_tokens += Math.min(turn.usage.cacheWrite1hTokens ?? 0, turn.usage.cacheWriteTokens ?? 0);
+          const writes = turn.usage.cacheWriteTokens ?? 0;
+          turnUsage.cache_creation_input_tokens += writes;
+          if (writes > 0) {
+            const hour = Math.min(Math.max(turn.usage.cacheWrite1hTokens ?? 0, 0), writes);
+            const twelveHours = Math.min(Math.max(turn.usage.cacheWrite12hTokens ?? 0, 0), writes - hour);
+            turnUsage.cache_creation_1h_input_tokens += hour;
+            // The remainder has this model's default lifetime, even on a request
+            // that asked for longer. Resolve it per generation in case of fallback.
+            const life = promptCacheLifeOf(currentModelDescription()?.cache, engineClock ? { at: engineClock() } : {});
+            if (life.lifeSeconds === 300) turnUsage.cache_creation_5m_input_tokens += writes - hour - twelveHours;
+          }
           turnUsage.reasoning_tokens += turn.usage.reasoningTokens ?? 0;
           // 0.0.108: what really ran on a faster mode's row, and why it ran at standard when it did (once per turn).
           if (turn.usage.speed !== undefined) turnSpeed = turn.usage.speed === "fast" || turn.usage.speed === "ultrafast" ? turn.usage.speed : "standard";

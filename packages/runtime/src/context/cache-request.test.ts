@@ -56,6 +56,20 @@ describe("the system prompt's cache lifetime (WS-23 item 6)", () => {
     expect("cacheTtl" in plain.requests[0]!).toBe(false);
   });
 
+  test("twelve-hour writes count once in the prompt and never as five-minute writes", async () => {
+    const { results } = await drive({
+      prompts: ["one"],
+      generate: () => ({ kind: "text", text: "ok", usage: {
+        inputTokens: 10, outputTokens: 2, cacheReadTokens: 11,
+        cacheWriteTokens: 12, cacheWrite12hTokens: 12,
+      } }),
+    });
+    expect(results[0]).toMatchObject({
+      context_tokens: 33,
+      usage: { cache_creation_input_tokens: 12, cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 } },
+    });
+  });
+
   test("the result's `cache_creation` splits the writes by lifetime as the provider reported them", async () => {
     const { results } = await drive({
       prompts: ["one"],
@@ -74,6 +88,16 @@ describe("a conversation's cache life (0.0.154)", () => {
   const nothing = { cacheTtl: undefined, messageCacheTtl: undefined, promptCacheOption: undefined };
   const asks = async (model: string, promptCacheLife?: RuntimeConfig["promptCacheLife"]) =>
     (await drive({ config: { model, ...(promptCacheLife !== undefined ? { promptCacheLife } : {}) }, prompts: ["one", "two"], engine })).requests.map(lifeFields);
+
+  test("a model with a thirty-minute default does not report its remaining writes as five-minute ones", async () => {
+    const { results } = await drive({
+      engine, config: { model: "openai/gpt-6.2-sol" }, prompts: ["one"],
+      generate: () => ({ kind: "text", text: "ok", usage: { inputTokens: 10, outputTokens: 2, cacheWriteTokens: 12, cacheWrite12hTokens: 4 } }),
+    });
+    expect(results[0]).toMatchObject({
+      usage: { cache_creation_input_tokens: 12, cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 } },
+    });
+  });
 
   test("up to an hour: Claude is asked for it, instructions and messages, on every request", async () => {
     const hour = { cacheTtl: "1h", messageCacheTtl: { rolling: "1h" }, promptCacheOption: undefined };
