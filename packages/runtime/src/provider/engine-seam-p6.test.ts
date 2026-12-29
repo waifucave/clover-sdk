@@ -678,6 +678,25 @@ describe("R6-7: the write-ahead path, with a resolved provider identity", () => 
   });
 });
 
+test("a provider abort ends the turn without publishing partial text or dispatching a call", async () => {
+  const turns: ProviderTurn[] = [
+    { kind: "text", text: "partial", stopReason: "aborted" },
+    { kind: "tool_use", calls: [{ id: "cut", name: "Glob", input: { pattern: "*" } }], stopReason: "aborted" },
+  ];
+  for (const turn of turns) {
+    const { provider, requests } = recordingProvider([turn, { kind: "text", text: "unexpected" }]);
+    const executed: string[] = [];
+    const messages = await runTurn({
+      provider, config: dispatchingConfig(),
+      tools: { execute: async ({ name }) => { executed.push(name); return { output: "ok" }; } },
+    });
+    expect(executed).toEqual([]);
+    expect(requests).toHaveLength(1);
+    expect(messages.some((m) => m.type === "assistant")).toBe(false);
+    expect(messages.find((m) => m.type === "result")).toMatchObject({ interrupted: true });
+  }
+});
+
 describe("R6-C: the pinned refusal frame", () => {
   test("`stopReason: 'refusal'` with no fallback configured emits model_refusal_no_fallback", async () => {
     const provider: Provider = { async generate() { return { kind: "text", text: "I can't help with that.", stopReason: "refusal" }; } };

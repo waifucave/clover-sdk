@@ -10819,6 +10819,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         break roundLoop;
       }
 
+      // A provider can report cancellation itself, without a host interrupt winning
+      // the race above. Keep its usage, but never persist or execute partial output.
+      if (turn.stopReason === "aborted") {
+        interrupted = true;
+        break roundLoop;
+      }
+
       // WS-23: the generation filled the context window mid-output. Same recovery as the 400 above.
       if (turn.stopReason === "model_context_window_exceeded") {
         const recovery = await recoverFromContextOverflow();
