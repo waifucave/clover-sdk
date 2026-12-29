@@ -23,6 +23,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Bedrock: a named tool choice, which only Claude and Nova take, goes to another maker's model as `any`.
 - Bedrock Nova 2 Lite: its thinking is asked for in Nova's own `reasoningConfig`, with the efforts low, medium and high.
 - Azure OpenAI on `/openai/v1`: the request names the connection's deployment, so a deployment called differently from its model is reached.
+- OpenAI, Codex, Grok and Azure: an answer that fails as overloaded, slowed down, rate limited or a server fault before any of it arrived is asked for again, after the wait the message names.
 
 ## 0.0.164
 

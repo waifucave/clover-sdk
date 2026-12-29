@@ -29,7 +29,7 @@
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { completeToolRounds } from "../tool-rounds.ts";
 import { completeToolInput } from "../tool-input.ts";
-import { streamFailure } from "../../errors.ts";
+import { streamFailure, toSdkAssistantMessageError } from "../../errors.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -38,7 +38,7 @@ import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
 import { ProviderRequestError } from "../../http.ts";
 import { socketTurnFor, type ResponsesSocketTurn, type ResponsesWebSocketOptions } from "./responses-websocket.ts";
 import { FAST_RETRY_MAX_MS, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
-import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
+import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderError, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
 import {
   EventQueue,
   asBlocks,
@@ -1392,6 +1392,7 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   const descriptor = plan.options.descriptors?.(plan.model, plan.ctx.connection.providerId);
   const mapper = new ResponsesStreamMapper(responsesCompletionEvent(descriptor), descriptor?.reasoning?.readableState?.value ?? "none", plan.streamTools ?? {});
   let response: Response;
+  let answer: AsyncIterable<string> | undefined;
   // WS-23 (reasoning-state, defect b): the body actually sent -- the plan's, or, after the endpoint
   // refused a replayed reasoning item's encrypted content, the same body without the replayed reasoning.
   // Review r1, M-2: items an endpoint already refused to decrypt are not replayed again -- a permanently
@@ -1450,9 +1451,32 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     if (started) socketFrames = socket.frames();
     else socket.finish();
   }
+  // Times this request was sent again because its answer failed before any of it arrived (`openResponsesAnswer`).
+  let replays = 0;
+  /** Waits before sending again; the retry event is told first. */
+  async function* again(failure: ProviderError): AsyncGenerator<ProviderEvent, boolean> {
+    if (replays >= policy.maxRetries || signal?.aborted === true) return false;
+    const retryDelayMs = policy.delayMs(++replays, failure.retryAfterMs);
+    const told: ProviderEvent = { type: "retry", attempt: replays, maxRetries: policy.maxRetries, retryDelayMs, error: toSdkAssistantMessageError(failure) };
+    yield told;
+    await policy.sleep(retryDelayMs, signal);
+    return true;
+  }
   if (socketFrames !== undefined) {
-    yield* consumeResponsesFrames(socketFrames, plan, policy, mapper, queue, withSpeed, socket);
-    return;
+    let opened: OpenedAnswer;
+    try {
+      opened = await openResponsesAnswer(socketFrames);
+      if (opened.failure === undefined || !(yield* again(opened.failure))) {
+        yield* consumeResponsesFrames(opened.frames, plan, policy, mapper, queue, withSpeed, socket);
+        return;
+      }
+    } catch (err) {
+      socket!.finish();
+      yield errorEvent(err);
+      return;
+    }
+    // Sent again over HTTP: the socket's answer is over.
+    socket!.finish();
   }
   for (;;) {
     try {
@@ -1480,6 +1504,13 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
           queue.push(event);
         },
       );
+      if (response.body === null) break;
+      const opened = await openResponsesAnswer(sseData(response.body, plan, signal));
+      if (opened.failure !== undefined && (yield* again(opened.failure))) {
+        await opened.close();
+        continue;
+      }
+      answer = opened.frames;
       break;
     } catch (err) {
       // WS-23 (reasoning-state, defect b): ONE retry of this request without the reasoning items it
@@ -1529,30 +1560,93 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
     }
   }
 
-  if (response.body === null) {
+  if (answer === undefined) {
     yield { type: "error", error: { code: "network", message: "the provider returned no response body", retryable: false } };
     return;
   }
 
-  const body_ = response.body;
-  yield* consumeResponsesFrames(
-    (async function* () {
-      for await (const sse of parseSse(body_, {
-        stallTimeoutMs: plan.ctx.stallTimeoutMs,
-        ...(signal !== undefined ? { signal } : {}),
-        // Telemetry counts BYTES, never content (Global Constraints).
-        onBytes: (n) => plan.ctx.log({ kind: "provider.stream", providerId: plan.ctx.connection.providerId, bytes: n }),
-      })) {
-        yield sse.data;
+  yield* consumeResponsesFrames(answer, plan, policy, mapper, queue, withSpeed, undefined);
+}
+
+async function* sseData(body: ReadableStream<Uint8Array>, plan: ResponsesTurnPlan, signal: AbortSignal | undefined): AsyncGenerator<string> {
+  for await (const sse of parseSse(body, {
+    stallTimeoutMs: plan.ctx.stallTimeoutMs,
+    ...(signal !== undefined ? { signal } : {}),
+    // Telemetry counts BYTES, never content (Global Constraints).
+    onBytes: (n) => plan.ctx.log({ kind: "provider.stream", providerId: plan.ctx.connection.providerId, bytes: n }),
+  })) {
+    yield sse.data;
+  }
+}
+
+/** The frames that carry none of an answer: it was taken, or is waiting its turn. */
+const BEFORE_AN_ANSWER: ReadonlySet<string> = new Set(["response.created", "response.in_progress", "response.queued"]);
+/**
+ * Failures a wait mends (https://developers.openai.com/api/docs/guides/error-codes; OpenAI's Codex client sends these
+ * again too): overloaded, slowed down, rate limited, or the provider's own fault.
+ */
+const SENT_AGAIN_CODES: ReadonlySet<string> = new Set(["server_is_overloaded", "slow_down", "rate_limit_exceeded", "server_error"]);
+
+interface OpenedAnswer {
+  /** The whole answer, the frames already read included. */
+  frames: AsyncIterable<string>;
+  /** Present when the answer failed before any of it arrived, for a reason a wait mends. */
+  failure?: ProviderError;
+  /** Lets go of the stream when the answer isn't wanted. */
+  close: () => Promise<void>;
+}
+
+/** Reads an answer's stream up to the first frame that carries some of it. */
+async function openResponsesAnswer(stream: AsyncIterable<string>): Promise<OpenedAnswer> {
+  const iterator = stream[Symbol.asyncIterator]();
+  const read: string[] = [];
+  let failure: ProviderError | undefined;
+  let torn: { err: unknown } | undefined;
+  let done = false;
+  try {
+    for (;;) {
+      const next = await iterator.next();
+      if (next.done === true) {
+        done = true;
+        break;
+      }
+      read.push(next.value);
+      const payload = parseSseJson(next.value);
+      const type = typeof payload?.type === "string" ? payload.type : "";
+      if (BEFORE_AN_ANSWER.has(type)) continue;
+      if (payload !== undefined && (type === "response.failed" || type === "error")) {
+        const error = streamFailure(payload);
+        if (error.providerCode !== undefined && SENT_AGAIN_CODES.has(error.providerCode)) {
+          // The wait is in the failure's own words ("Please try again in 11.054s"): no header came with a stream.
+          const named = /try again in (\d+(?:\.\d+)?)\s*(ms|s\b|seconds?)/i.exec(error.message);
+          failure = { ...error, ...(named ? { retryAfterMs: Math.ceil(Number(named[1]) * (named[2]!.toLowerCase() === "ms" ? 1 : 1000)) } : {}) };
+        }
+      }
+      break;
+    }
+  } catch (err) {
+    // A torn connection keeps its old reading: handed on, after what arrived, to fail the turn.
+    torn = { err };
+  }
+  return {
+    ...(failure !== undefined ? { failure } : {}),
+    close: async () => {
+      await iterator.return?.().catch(() => {});
+    },
+    frames: (async function* () {
+      try {
+        yield* read;
+        if (torn !== undefined) throw torn.err;
+        while (!done) {
+          const next = await iterator.next();
+          if (next.done === true) return;
+          yield next.value;
+        }
+      } finally {
+        await iterator.return?.().catch(() => {});
       }
     })(),
-    plan,
-    policy,
-    mapper,
-    queue,
-    withSpeed,
-    undefined,
-  );
+  };
 }
 
 /**

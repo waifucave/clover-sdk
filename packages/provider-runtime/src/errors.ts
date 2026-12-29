@@ -273,7 +273,7 @@ const MODEL_NOT_FOUND_CODES = new Set(["model_not_found", "not_found_error", "NO
 /** Provider codes that mean the request asked for more output than the model allows. */
 const MAX_OUTPUT_CODES = new Set(["max_tokens_exceeded", "max_output_tokens_exceeded", "string_above_max_length"]);
 /** Provider codes that mean the upstream is overloaded rather than broken. */
-const OVERLOADED_CODES = new Set(["overloaded_error", "overloaded", "server_overloaded", "UNAVAILABLE"]);
+const OVERLOADED_CODES = new Set(["overloaded_error", "overloaded", "server_overloaded", "server_is_overloaded", "UNAVAILABLE"]);
 
 /**
  * The five-way HTTP map, plus `retryable` and `retryAfterMs`.
@@ -442,7 +442,7 @@ export function streamFailure(frame: Record<string, unknown>): ProviderError {
 const STREAM_STATUSES: Record<string, number> = {
   invalid_request_error: 400, invalid_argument: 400, INVALID_ARGUMENT: 400, context_length_exceeded: 400,
   invalid_api_key: 401, authentication_error: 401, UNAUTHENTICATED: 401, permission_error: 403, PERMISSION_DENIED: 403,
-  model_not_found: 404, NOT_FOUND: 404, request_too_large: 413, rate_limit_exceeded: 429, rate_limit_error: 429,
+  model_not_found: 404, NOT_FOUND: 404, request_too_large: 413, rate_limit_exceeded: 429, rate_limit_error: 429, slow_down: 429,
   RESOURCE_EXHAUSTED: 429, usage_limit_reached: 429, usage_limit_exceeded: 429,
 };
 
