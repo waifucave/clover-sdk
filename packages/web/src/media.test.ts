@@ -12,7 +12,7 @@ import { makeFakeFfmpeg } from "./media-fake-ffmpeg.test-support.ts";
 import { mergeDomainLists } from "./domains.ts";
 import {
   checkAddress, describeSaved, fileDuration, findMedia, pageTitle, pickVariant, IMAGE_MAX_BYTES, JOB_RECORD_FILE, MIN_FREE_BYTES, JobManager, MediaError, planPageMedia, saveResponse, savePageMedia,
-  videoCapBytes, videoLimitBytes, viaDirect, type CoreFetch, type MediaCtx, type MediaWords, type Saved, type VideoResult,
+  videoCapBytes, videoLimitBytes, viaDirect, directFetch, jobHash, type CoreFetch, type MediaCtx, type MediaWords, type Saved, type VideoResult,
 } from "./media/index.ts";
 
 // @ts-ignore -- `bun:test` has no types under the Node-only configs (the fence, this package's own tsconfig); it is imported only under Bun.
@@ -381,6 +381,15 @@ describe("a media address", () => {
       expect(err instanceof MediaError).toBe(true);
       expect((err as Error).message).toBe("stopped");
     } finally { await done(e); }
+  });
+
+  row("directFetch with a requestMs that is no positive number, or too long for a timer, still saves the file", { table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    for (const requestMs of [-5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const r = await e.jobs.call(jobHash("direct", `https://v.example/clip.mp4#${requestMs}`), e.dir, (job) => directFetch(job, "https://v.example/clip.mp4", {
+        fetch: e.ctx.fetch, freeBytes: e.ctx.freeBytes, videoLimit: undefined, type: "video/mp4", mediaKind: "video", knownSize: undefined, rangeBytes: e.jobs.rangeBytes, requestMs,
+      }), { signal: e.ctx.signal });
+      expect(r.done && r.settled.ok && r.settled.value.kind).toBe("saved");
+    }
   });
 
   test("a job manager's waitMs too long for a timer still waits, and a pollMs that is no positive number is the default", async () => {
