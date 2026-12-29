@@ -111,7 +111,7 @@ export interface ImageModelDescriptor {
 export type ImageFormat = "png" | "jpeg" | "webp" | "svg" | "gif";
 
 /** Providers that make pictures and have no language model here. */
-export const IMAGE_ONLY_PROVIDERS: readonly string[] = [];
+export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs"];
 
 const READ = "2026-12-29";
 const OPENAI = {
@@ -145,6 +145,13 @@ const OPENROUTER = {
 } as const satisfies Partial<ImageModelDescriptor>;
 const OPENROUTER_PAGES = ["https://openrouter.ai/docs/guides/overview/multimodal/image-generation", "https://openrouter.ai/collections/image-models", "https://www.npmjs.com/package/@openrouter/sdk/v/1.5.291"];
 const OPENROUTER_NOTE = "Two of the many its public list names (GET /images/models); each model's own list of what it takes and costs is at /images/models/<model>/endpoints. Its page gives one price for what goes in and none for words apart. The answer says what the request cost.";
+
+const BFL = {
+  provider: "black-forest-labs", endpoint: "https://api.bfl.ai/v1", protocol: "bfl-jobs", authKinds: ["api-key"], keyHeader: "x-key", maxCount: 1, built: false, readOn: READ,
+} as const satisfies Partial<ImageModelDescriptor>;
+const BFL_PAGES = ["https://docs.bfl.ai/quick_start/pricing", "https://bfl.ai/pricing", "https://docs.bfl.ai/release-notes"];
+const BFL_RATIOS = ["21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2", "9:21"] as const;
+const FLUX2 = { ...BFL, sizes: { custom: { multipleOf: 16, minEdge: 64, maxPixels: 4_194_304 } }, price: [], sources: [...BFL_PAGES, "https://docs.bfl.ai/flux_2", "https://help.bfl.ai/articles/6944273991-what-are-the-flux-2-technical-specifications"] } as const satisfies Partial<ImageModelDescriptor>;
 
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
@@ -200,6 +207,32 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
   },
   { ...OPENROUTER, id: "openrouter/openai/gpt-image-2.6-sunburst", upstreamId: "openai/gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", tokens: { imageIn: 8, imageCached: 2, imageOut: 30 }, sources: ["https://openrouter.ai/openai/gpt-image-2.6-sunburst", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
   { ...OPENROUTER, id: "openrouter/openai/gpt-image-2.6-flare", upstreamId: "openai/gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", tokens: { imageIn: 8, imageCached: 2, imageOut: 30 }, sources: ["https://openrouter.ai/openai/gpt-image-2.6-flare", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
+  {
+    ...BFL, id: "black-forest-labs/flux-3.1-image", upstreamId: "flux-3.1-image", displayName: "FLUX 3.1 Image", takes: { images: 10, mask: true }, aspectRatios: BFL_RATIOS, qualities: ["fast", "quality"], formats: ["jpeg", "png"],
+    sizes: { named: ["1MP", "2MP", "4MP", "8MP", "12MP", "16MP"], custom: { minEdge: 177, minPixels: 250_000, maxPixels: 16_820_000, maxRatio: 8 } },
+    price: [
+      { usd: 0.015, size: "1MP", quality: "fast" }, { usd: 0.024, size: "2MP", quality: "fast" }, { usd: 0.04, size: "4MP", quality: "fast" }, { usd: 0.066, size: "8MP", quality: "fast" }, { usd: 0.089, size: "12MP", quality: "fast" }, { usd: 0.11, size: "16MP", quality: "fast" },
+      { usd: 0.03, size: "1MP", quality: "quality" }, { usd: 0.042, size: "2MP", quality: "quality" }, { usd: 0.06, size: "4MP", quality: "quality" }, { usd: 0.13, size: "8MP", quality: "quality" }, { usd: 0.203, size: "12MP", quality: "quality" }, { usd: 0.28, size: "16MP", quality: "quality" },
+    ],
+    sources: ["https://docs.bfl.ai/flux_3_1/flux31_image_overview", ...BFL_PAGES],
+    $comment: "The list price, by the nearest of the named areas; a quarter less until 2026-12-31. `qualities` are its `mode`s. The pictures it is given cost nothing more. The finished picture's address holds for an hour.",
+  },
+  {
+    ...BFL, id: "black-forest-labs/flux-3-image", upstreamId: "flux-3-image", displayName: "FLUX 3 Image", takes: { images: 10 }, aspectRatios: BFL_RATIOS, sizes: { named: ["768sq", "1k", "1.5k", "2k", "4k"], custom: { minEdge: 256, maxEdge: 6_256 } },
+    price: [{ usd: 0.041, size: "768sq" }, { usd: 0.048, size: "1k" }, { usd: 0.07, size: "1.5k" }, { usd: 0.1, size: "2k" }, { usd: 0.607, size: "4k" }],
+    sources: ["https://docs.bfl.ai/flux_3/flux3_image_overview", "https://docs.bfl.ai/api-reference/utility/generate-an-image-with-flux-3", ...BFL_PAGES],
+    $comment: "A size of one's own costs what the next larger named one does. Each picture given is 256x256 to 16 megapixels. Its pages differ on whether it answers PNG or JPEG.",
+  },
+  {
+    ...BFL, id: "black-forest-labs/flux-3-image-klein", upstreamId: "flux-3-image-klein", displayName: "FLUX 3 Image Klein", takes: {}, formats: ["jpeg", "png"], sizes: { named: ["768sq", "1k", "1.5k", "2k", "4k"], custom: { minEdge: 64, maxEdge: 6_256, maxPixels: 16_822_272 } },
+    price: [{ usd: 0.008, size: "768sq" }, { usd: 0.009, size: "1k" }, { usd: 0.011, size: "1.5k" }, { usd: 0.014, size: "2k" }, { usd: 0.036, size: "4k" }],
+    sources: ["https://docs.bfl.ai/flux_3/flux3_image_klein", "https://docs.bfl.ai/api-reference/utility/generate-an-image-with-flux-3-klein", ...BFL_PAGES], $comment: "It changes pictures too; how many it takes wasn't found. A size of one's own costs what the next larger named one does.",
+  },
+  { ...FLUX2, id: "black-forest-labs/flux-2-max", upstreamId: "flux-2-max", displayName: "FLUX.2 [max]", takes: { images: 8 }, area: { firstMegapixelUsd: 0.07, nextMegapixelUsd: 0.03 } },
+  { ...FLUX2, id: "black-forest-labs/flux-2-pro", upstreamId: "flux-2-pro", displayName: "FLUX.2 [pro]", takes: { images: 8 }, formats: ["jpeg", "png", "webp"], area: { firstMegapixelUsd: 0.03, nextMegapixelUsd: 0.015 }, $comment: "To change a picture costs from 0.045 USD: what it is given counts too. What goes in and comes out is 9 megapixels at most together." },
+  { ...FLUX2, id: "black-forest-labs/flux-2-flex", upstreamId: "flux-2-flex", displayName: "FLUX.2 [flex]", takes: { images: 8 }, area: { firstMegapixelUsd: 0.05, nextMegapixelUsd: 0.05 }, $comment: "To change a picture costs from 0.10 USD: what it is given counts too." },
+  { ...FLUX2, id: "black-forest-labs/flux-2-klein-9b", upstreamId: "flux-2-klein-9b", displayName: "FLUX.2 [klein] 9B", takes: { images: 4 }, area: { firstMegapixelUsd: 0.015, nextMegapixelUsd: 0.002 } },
+  { ...FLUX2, id: "black-forest-labs/flux-2-klein-4b", upstreamId: "flux-2-klein-4b", displayName: "FLUX.2 [klein] 4B", takes: { images: 4 }, area: { firstMegapixelUsd: 0.014, nextMegapixelUsd: 0.001 } },
 ];
 
 /** The image models of one connected provider. */
