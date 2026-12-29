@@ -196,6 +196,24 @@ describe("command-invoker: exit-code and output semantics (WS-08 §8)", () => {
     expect(await invoker.invoke(REQUEST, freshSignal())).toEqual({ decision: "deny", message: "nope" });
   });
 
+  test("a hook that leaves a process running in the background is answered when its shell exits, with what it said", async () => {
+    const dir = fixtureDir();
+    const pidFile = join(dir, "background.pid");
+    // The background process inherits the hook's stdout and keeps it open long after the shell is gone.
+    const invoker = createCommandHookInvoker([entry({ command: `sleep 60 & echo $! > ${JSON.stringify(pidFile)}; echo '{"decision":"deny","message":"nope"}'` })], { next: recordingNext().invoker, cwd: dir });
+    const started = Date.now();
+    try {
+      expect(await invoker.invoke(REQUEST, freshSignal())).toEqual({ decision: "deny", message: "nope" });
+      expect(Date.now() - started).toBeLessThan(5000);
+    } finally {
+      try {
+        process.kill(Number(readFileSync(pidFile, "utf8")), "SIGKILL");
+      } catch {
+        /* already gone */
+      }
+    }
+  }, 15_000);
+
   test("exit 0 + EMPTY stdout -> an acknowledgement, `{}` -- a hook that ran and said nothing is not an error", async () => {
     const dir = fixtureDir();
     const invoker = createCommandHookInvoker([entry({ command: "exit 0" })], { next: recordingNext().invoker, cwd: dir });

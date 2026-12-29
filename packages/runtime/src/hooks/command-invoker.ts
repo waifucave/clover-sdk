@@ -287,6 +287,9 @@ interface HookProcess {
 /** WS-24: the most bytes the first stdout line may take and still be read as an `{"async": true}` announcement. */
 const MAX_ASYNC_ANNOUNCEMENT_CHARS = 4096;
 
+/** How long after its shell has exited a hook's output pipes are still read (see `startHookProcess`). */
+const EXITED_PIPE_GRACE_MS = 1_000;
+
 function startHookProcess(command: string, input: Record<string, unknown>, cfg: { cwd: string; env: Record<string, string | undefined>; shellPath: string }): HookProcess {
   // ARGV FORM, never `shell: true`. The command itself is an author-supplied shell string (that is
   // what a `{type:"command"}` block IS), so a shell interprets it -- but it is passed as an ARGUMENT
@@ -311,16 +314,14 @@ function startHookProcess(command: string, input: Record<string, unknown>, cfg: 
   child.once("error", releaseGroup);
 
   let killTimer: ReturnType<typeof setTimeout> | undefined;
-  // Once the hook is stopped and its shell has exited, its output pipes are let go after a short grace: a process outside the tree the stop reached (one that
-  // left it) must not keep the invocation waiting for the pipes to close.
-  let stopped = false;
+  // Once the hook's shell has exited, its output pipes are let go after a short grace: a process that still holds them (one the command left running in
+  // the background, or one outside the tree a stop reached) must not keep the invocation waiting for the pipes to close. What the shell itself wrote is
+  // already read by then, so the hook's answer is the one it gave.
   child.once("exit", () => {
-    if (!stopped) return;
-    const t = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 1_000);
+    const t = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, EXITED_PIPE_GRACE_MS);
     t.unref?.();
   });
   const killTree = (sig: NodeJS.Signals): void => {
-    stopped = true;
     if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
     // Windows has no process group to signal: the system's own `taskkill` (by its full path) ends the shell and the processes Windows counts under it, then
     // the shell is ended directly too, should `taskkill` not run. (Every signal is a forced end there, as Node's own kill is.)
