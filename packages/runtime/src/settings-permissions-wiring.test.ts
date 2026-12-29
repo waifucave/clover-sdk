@@ -158,6 +158,15 @@ test("query uses a saved mode when omitted and honors an explicit default", asyn
   expect(await querySavedMode("plan", false, "default")).toMatchObject({ mode: "default", asked: [], called: ["Edit", "Write"], warnings: [] });
 });
 
+test("query treats a number or array in the saved mode as an unknown value", async () => {
+  for (const saved of [42, ["plan"]]) {
+    const result = await querySavedMode(saved, true);
+    expect(result).toMatchObject({ mode: "plan", asked: ["Edit", "Write"], called: [] });
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain(JSON.stringify(JSON.stringify(saved)));
+  }
+});
+
 test("query asks for edits and writes under an unknown saved mode even with the skip flag", async () => {
   for (const skip of [false, true]) {
     const result = await querySavedMode("future-mode", skip);

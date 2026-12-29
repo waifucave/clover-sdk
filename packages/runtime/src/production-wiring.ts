@@ -338,10 +338,11 @@ export function buildSettingsRuleSeed(
   // which no per-entry view can. Zero non-test callers before this.
   const filtered = filterEscalatingDefaultMode(resolved) as Record<string, unknown>;
   const filteredPermissions = filtered["permissions"];
-  const rawDefaultMode =
-    typeof filteredPermissions === "object" && filteredPermissions !== null && typeof (filteredPermissions as Record<string, unknown>)["defaultMode"] === "string"
-      ? ((filteredPermissions as Record<string, unknown>)["defaultMode"] as string)
-      : undefined;
+  const saved = typeof filteredPermissions === "object" && filteredPermissions !== null
+    ? (filteredPermissions as Record<string, unknown>)["defaultMode"] : undefined;
+  // Preserve a supplied but invalid value for the same fallback and warning
+  // as an unknown name. String(["plan"]) would silently select a known mode.
+  const rawDefaultMode = typeof saved === "string" || saved === undefined ? saved : JSON.stringify(saved);
 
   // The veto is restrictive, so it applies from EVERY tier with no trust question -- `true` anywhere
   // wins. Read off the tiers rather than off `effective` so a `false` in a higher tier cannot
