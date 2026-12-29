@@ -1,7 +1,7 @@
 // The picture handlers a model plugin exports, over a stand-in for the host's keyed fetch. The answers are reconstructed from the providers' published shapes;
 // nothing is sent anywhere and no key is used.
 import { describe, expect, test } from "bun:test";
-import { imagePluginHandlers, type ImageHandlerContext } from "./index.ts";
+import { imagePluginHandlers, type ImageAsked, type ImageDrawn, type ImageHandlerContext } from "./index.ts";
 
 const b64 = Buffer.from([1, 2, 3]).toString("base64");
 interface Call { url: string; headers: Record<string, string>; auth: unknown; idle: unknown; body: unknown }
@@ -15,14 +15,23 @@ function host(...answers: (Response | object)[]): { ctx: ImageHandlerContext; ca
   };
   return { ctx: { signal: stop.signal, api: { net: { fetch } } }, calls, stop };
 }
-const openai = imagePluginHandlers({ provider: "openai", auth: "api-key", name: "OpenAI" });
-const google = imagePluginHandlers({ provider: "google", auth: "api-key", name: "Google" });
+const now = () => new Date("2026-12-29T00:00:00Z");
+const openai = imagePluginHandlers({ provider: "openai", auth: "api-key", name: "OpenAI", now });
+const google = imagePluginHandlers({ provider: "google", auth: "api-key", name: "Google", now });
+/** The line a draw begins with, and the bytes after it. */
+async function drawn(handlers: typeof openai, args: ImageAsked, ctx: ImageHandlerContext): Promise<[ImageDrawn, number[]]> {
+  const pieces: Uint8Array[] = [];
+  for await (const p of handlers.draw(args, ctx)) pieces.push(p);
+  const [head, ...rest] = pieces;
+  return [JSON.parse(new TextDecoder().decode(head!)) as ImageDrawn, rest.flatMap((p) => [...p])];
+}
 const picture = { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: b64 } }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 1_120, candidatesTokensDetails: [{ modality: "IMAGE", tokenCount: 1_120 }] } };
 
 describe("a model plugin's picture handlers", () => {
   test("the models are the catalogue's, each with what a picture costs and what it can be asked for", () => {
     const flare = openai.models().find((m) => m.id === "openai/gpt-image-2.6-flare")!;
     expect([flare.title, flare.words, flare.usd, flare.maxCount, flare.mask]).toEqual(["GPT Image 2.6 Flare", "billed by tokens", undefined, 10, true]);
+    expect(flare.usdPerMillion).toBeGreaterThan(0);
     const banana = google.models().find((m) => m.id === "google/gemini-nano-banana-3")!;
     expect([banana.words, banana.usd, banana.maxCount, banana.transparent]).toEqual(["about $0.034 a picture", 0.0336, 1, true]);
   });
@@ -37,15 +46,16 @@ describe("a model plugin's picture handlers", () => {
 
   test("a picture comes back with its cost, the key left to the host and the host's silence limit raised", async () => {
     const h = host(picture);
-    const made = await google.draw({ model: "google/gemini-nano-banana-3", prompt: "a red boat" }, h.ctx);
-    expect(made).toMatchObject({ model: "google/gemini-nano-banana-3", images: [{ format: "png" }] });
+    const [made, bytes] = await drawn(google, { model: "google/gemini-nano-banana-3", prompt: "a red boat" }, h.ctx);
+    expect(made).toMatchObject({ model: "google/gemini-nano-banana-3", images: [{ format: "png", bytes: 3 }] });
+    expect(bytes).toEqual([1, 2, 3]);
     expect((made as { costUsd: number }).costUsd).toBeCloseTo((10 * 1.5 + 1_120 * 30) / 1e6, 12);
     expect([h.calls[0]!.auth, h.calls[0]!.idle, JSON.stringify(h.calls[0]!.headers).includes("image-key-")]).toEqual(["api-key", 420_000, false]);
   });
 
   test("a large picture to change goes out as a stream", async () => {
     const h = host({ data: [{ b64_json: b64 }] });
-    await openai.draw({ model: "openai/gpt-image-2.6-flare", prompt: "bluer", images: [{ bytes: new Uint8Array(17 * 1024 * 1024), format: "png" }] }, h.ctx);
+    await drawn(openai, { model: "openai/gpt-image-2.6-flare", prompt: "bluer", images: [{ bytes: new Uint8Array(17 * 1024 * 1024), format: "png" }] }, h.ctx);
     expect(h.calls[0]!.body).toBeInstanceOf(ReadableStream);
   });
 
@@ -60,13 +70,13 @@ describe("a model plugin's picture handlers", () => {
     ];
     for (const [answer, said] of cases) {
       const h = host(answer);
-      expect(await openai.draw({ model: "openai/gpt-image-2.6-flare", prompt: "a red boat" }, h.ctx)).toEqual(said as never);
+      expect(await drawn(openai, { model: "openai/gpt-image-2.6-flare", prompt: "a red boat" }, h.ctx)).toEqual([said as never, []]);
       expect(h.calls.length).toBe(1);
     }
     const blocked = host({ promptFeedback: { blockReason: "PROHIBITED_CONTENT" } });
-    expect(await google.draw({ model: "google/gemini-nano-banana-3", prompt: "x" }, blocked.ctx)).toEqual({ refused: "Google refused to draw this: it is against its rules." });
+    expect((await drawn(google, { model: "google/gemini-nano-banana-3", prompt: "x" }, blocked.ctx))[0]).toEqual({ refused: "Google refused to draw this: it is against its rules." });
     const size = host();
-    expect(await google.draw({ model: "google/gemini-nano-banana-3", prompt: "x", size: "3K" }, size.ctx)).toEqual({ refused: "Gemini Nano Banana 3 doesn't make pictures of the size \"3K\"." });
+    expect((await drawn(google, { model: "google/gemini-nano-banana-3", prompt: "x", size: "3K" }, size.ctx))[0]).toEqual({ refused: "Gemini Nano Banana 3 doesn't make pictures of the size \"3K\"." });
     expect(size.calls).toEqual([]);
   });
 

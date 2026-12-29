@@ -1,5 +1,5 @@
 // A provider's image models as the handlers a plugin that owns its key exports: `ready` (whether the person's key is there), `models` (what there is to choose from,
-// with what a picture costs), `quote` (what one call would draw and cost, before it is made) and `draw`. The sister of `speechListenerHandlers`.
+// with what a picture costs), `quote` (what one call would draw and cost, before it is made) and `draw` (a stream of bytes). The sister of `speechListenerHandlers`.
 //
 // The key stays with the host: the request goes through its keyed fetch, which adds the plugin's `auth` entry, and this code sees a placeholder. What comes to
 // nothing is answered as `{ refused }`, one plain sentence; a picture is never asked for twice.
@@ -21,6 +21,8 @@ export interface ImagePluginOptions {
   auth: string;
   /** The provider, as the person knows it ("OpenAI"). */
   name: string;
+  /** The day the rows and prices are read at (a test's). */
+  now?: () => Date;
 }
 
 /** A model to choose, and what it can be asked for. */
@@ -31,6 +33,8 @@ export interface ImageChoice {
   words: string;
   /** One picture at its first size, where the maker states a price for a picture. */
   usd?: number;
+  /** Dollars for a million tokens of a picture, where it is billed by tokens. */
+  usdPerMillion?: number;
   sizes: readonly string[];
   aspectRatios: readonly string[];
   qualities: readonly string[];
@@ -67,8 +71,9 @@ export interface ImageAsked {
   transparent?: unknown;
 }
 
+/** The first line of what `draw` sends, as JSON; the pictures' bytes follow it in this order, with nothing between. */
 export type ImageDrawn =
-  | { model: string; images: { bytes: Uint8Array; format: ImageFormat }[]; costUsd?: number }
+  | { model: string; images: { format: ImageFormat; bytes: number }[]; costUsd?: number }
   /** `billed: "maybe"`: the provider was asked and no answer came that says what became of it. */
   | { refused: string; billed?: "maybe" };
 
@@ -83,12 +88,13 @@ const WHOLE_BYTES = 15 * 1024 * 1024;
 const PIECE_BYTES = 64 * 1024;
 
 const text = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
+const line = (d: ImageDrawn): Uint8Array => new TextEncoder().encode(`${JSON.stringify(d)}\n`);
 const money = (usd: number): string => `$${usd < 0.01 ? usd.toFixed(4) : Number(usd.toFixed(3)).toString()}`;
 
-/** What one picture costs today, at the size and quality asked for, else the row's first size. */
-function each(m: ImageModelDescriptor, size: string | undefined, quality: string | undefined): number | undefined {
+/** What one picture costs that day, at the size and quality asked for, else the row's first size. */
+function each(m: ImageModelDescriptor, day: Date, size: string | undefined, quality: string | undefined): number | undefined {
   const at = size ?? m.sizes.named?.[0];
-  return imagePriceAt(m, new Date(), { ...(at !== undefined ? { size: at } : {}), ...(quality !== undefined ? { quality } : {}) });
+  return imagePriceAt(m, day, { ...(at !== undefined ? { size: at } : {}), ...(quality !== undefined ? { quality } : {}) });
 }
 
 function sized(body: KeyedFetchInit["body"] | undefined): KeyedFetchInit["body"] | undefined {
@@ -127,10 +133,13 @@ export function imagePluginHandlers(o: ImagePluginOptions): {
   ready(args: unknown, ctx: ImageHandlerContext): Promise<{ ready: boolean; why?: string }>;
   models(): ImageChoice[];
   quote(args: ImageAsked | null | undefined): ImageQuote | { refused: string };
-  draw(args: ImageAsked, ctx: ImageHandlerContext): Promise<ImageDrawn>;
+  /** A stream: one line of JSON (`ImageDrawn`), then the pictures. A host carries an answer as one message of a few megabytes; pictures can be more. */
+  draw(args: ImageAsked, ctx: ImageHandlerContext): AsyncGenerator<Uint8Array, void, undefined>;
 } {
-  const rows = (): ImageModelDescriptor[] => IMAGE_MODELS.filter((m) => m.provider === o.provider && m.built && !imageModelEnded(m));
-  if (rows().length === 0) throw new TypeError(`"${o.provider}" has no image model this package calls`);
+  const day = (): Date => o.now?.() ?? new Date();
+  const all = IMAGE_MODELS.filter((m) => m.provider === o.provider && m.built);
+  if (all.length === 0) throw new TypeError(`"${o.provider}" has no image model this package calls`);
+  const rows = (): ImageModelDescriptor[] => all.filter((m) => !imageModelEnded(m, day()));
   const row = (id: unknown): ImageModelDescriptor | undefined => rows().find((m) => m.id === id);
   const none = (id: unknown): { refused: string } => ({ refused: `${o.name} has no image model "${String(id)}".` });
 
@@ -156,9 +165,11 @@ export function imagePluginHandlers(o: ImagePluginOptions): {
 
     models() {
       return rows().map((m) => {
-        const usd = each(m, undefined, undefined);
+        const usd = each(m, day(), undefined, undefined);
+        const perMillion = usd === undefined ? m.tokens?.imageOut : undefined;
         return {
           id: m.id, title: m.displayName, words: usd === undefined ? "billed by tokens" : `about ${money(usd)} a picture`, ...(usd !== undefined ? { usd } : {}),
+          ...(perMillion !== undefined ? { usdPerMillion: perMillion } : {}),
           sizes: m.sizes.named ?? m.sizes.exact ?? [], aspectRatios: m.aspectRatios ?? [], qualities: m.qualities ?? [], formats: m.formats ?? [],
           maxCount: m.maxCount ?? 1, takesImages: m.takes.images ?? 0, mask: m.takes.mask === true, transparent: m.transparent === true,
         };
@@ -175,7 +186,7 @@ export function imagePluginHandlers(o: ImagePluginOptions): {
       const why = imageRequestTrouble(m, { ...asked, prompt: asked.prompt || "a picture" });
       if (why !== undefined) return { refused: `${why}.` };
       const count = r.count ?? 1;
-      const one = each(m, r.size, r.quality);
+      const one = each(m, day(), r.size, r.quality);
       const usd = one === undefined ? undefined : Number((one * count).toFixed(6));
       return {
         model: m.id, title: m.displayName, count, ...(r.size !== undefined ? { size: r.size } : {}), ...(usd !== undefined ? { usd } : {}),
@@ -183,9 +194,9 @@ export function imagePluginHandlers(o: ImagePluginOptions): {
       };
     },
 
-    async draw(args, ctx) {
+    async *draw(args, ctx) {
       const m = row(args.model);
-      if (m === undefined) return none(args.model);
+      if (m === undefined) return yield line(none(args.model));
       // Any text no request holds by itself.
       const placeholder = `image-key-${randomUUID()}`;
       // A large picture takes longer to begin than the silence the host's fetch allows unless asked.
@@ -194,10 +205,11 @@ export function imagePluginHandlers(o: ImagePluginOptions): {
       try {
         const made = await runWithProviderTransport(keyedTransport(fetch, placeholder, o.auth), () =>
           makeImages({ ...request(m, args), apiKey: placeholder, signal: ctx.signal, timeoutMs: BEGIN_MS, bodyTimeoutMs: ARRIVE_MS }));
-        return { model: m.id, images: made.images, ...(made.costUsd !== undefined ? { costUsd: made.costUsd } : {}) };
+        yield line({ model: m.id, images: made.images.map((i) => ({ format: i.format, bytes: i.bytes.length })), ...(made.costUsd !== undefined ? { costUsd: made.costUsd } : {}) });
+        for (const image of made.images) yield image.bytes;
       } catch (err) {
         if (ctx.signal.aborted) throw err;
-        return whyNoPicture(err, o.name, m.displayName);
+        yield line(whyNoPicture(err, o.name, m.displayName));
       }
     },
   };
