@@ -54,6 +54,12 @@ export interface JobManagerOptions {
   log?: (line: string) => void;
 }
 
+/** A time a timer is set to: a positive number, no longer than a timer holds (2^31 - 1 ms; a longer one fires at
+ *  once); anything else is the default. */
+function timerMs(value: number | undefined, fallback: number): number {
+  return Math.min(typeof value === "number" && value > 0 ? value : fallback, 2 ** 31 - 1);
+}
+
 type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
 /** The siblings yt-dlp (and the merge step) make from a file's path: what to look for besides the path itself. */
@@ -196,10 +202,10 @@ export class JobManager {
 
   constructor(o: JobManagerOptions = {}) {
     this.now = o.now ?? Date.now;
-    this.waitMs = o.waitMs ?? JOB_WAIT_MS;
+    this.waitMs = timerMs(o.waitMs, JOB_WAIT_MS);
     this.stallMs = o.stallMs ?? JOB_STALL_MS;
     this.idleMs = o.idleMs ?? JOB_IDLE_MS;
-    this.pollMs = o.pollMs ?? JOB_POLL_MS;
+    this.pollMs = timerMs(o.pollMs, JOB_POLL_MS);
     this.rangeBytes = o.rangeBytes ?? 1024 ** 3;
     this.log = o.log ?? ((l) => console.error(l));
   }
