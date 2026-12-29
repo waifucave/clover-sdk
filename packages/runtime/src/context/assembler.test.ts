@@ -289,6 +289,12 @@ describe("assembler -- auto-memory", () => {
     expect(assemble({}, { autoMemoryDirectory: elsewhere }).system).not.toContain(memoryDirFor({ cwd, home, env: {} }));
   });
 
+  test.each([[5], [true], [["memory"]], [{ dir: "memory" }]] as Array<[unknown]>)("an `autoMemoryDirectory` of %p is not text, so memory stays at the computed default", (value) => {
+    const settings = { autoMemoryDirectory: value } as unknown as Settings;
+    expect(assemble({}, settings).system).toContain(memoryDirFor({ cwd, home, env: {} }));
+    expect(() => userContext({}, settings)).not.toThrow();
+  });
+
   test("an explicit `SystemPromptInput.memoryDir` wins over the setting", () => {
     const hostDir = join(cwd, "host-memory");
     const out = assemble({ memoryDir: hostDir }, { autoMemoryDirectory: join(cwd, "settings-memory") });

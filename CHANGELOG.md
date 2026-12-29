@@ -29,6 +29,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - MCP: a call the server does not answer in time fails saying how many seconds were waited, in place of "Request timed out".
 - Settings: an `env` block that is not a map of names to text (null, a string, a list) is ignored and reported with its file instead of stopping the start or setting stray variables; a value that is not text is left out and named.
 - Settings: a `permissions.defaultMode` that is not a permission mode is ignored and reported with its file and the valid modes, instead of making the session unstartable.
+- Settings: an `autoMemoryDirectory` that is not text is read as absent instead of ending the session.
 
 ## 0.0.164
 
