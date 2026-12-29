@@ -61,6 +61,11 @@ with. It ships no adapter and no process-level singleton; those are host composi
 under. The main entry has them too, and brings the whole model catalog with it; this one is for a
 thread that answers only that question and should not load 8 MB for it.
 
+**`@waifucave/clover-agent-sdk/acp`** — the Agent Client Protocol (v1), both sides: `RpcPeer`, a JSON-RPC 2.0
+peer over NDJSON, with tolerant readers of the protocol's shapes, and `serveAcpAgent` /
+`runAcpAgentOnStdio`, which run the SDK's coding agent as an ACP agent on `query()`. A tool call is
+allowed only by the client's own answer: options that would allow tools beforehand are refused.
+
 **`@waifucave/clover-agent-sdk/tools`** (since 0.0.3) — Winter's default tools, declared and
 implemented once:
 
