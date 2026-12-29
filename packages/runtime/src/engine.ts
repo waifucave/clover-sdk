@@ -1158,7 +1158,7 @@ export interface ProviderUsage {
   cacheWriteTokens?: number;
   /** WS-23: the 1-hour-lifetime SUBSET of `cacheWriteTokens` (provider-runtime's `usage` event says why). */
   cacheWrite1hTokens?: number;
-  /** 0.0.154: the 12-hour SUBSET of `cacheWriteTokens` (OpenAI), for the cost alone. */
+  /** 0.0.154: the 12-hour SUBSET of `cacheWriteTokens` (OpenAI). */
   cacheWrite12hTokens?: number;
   /** WS-23: the provider's own verdict on where this request's prefix diverged from the previous one. */
   cacheMiss?: { type: string; missedInputTokens?: number };
@@ -7444,14 +7444,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
               continue;
             }
             const target: TurnRequest["effort"] | undefined = reset ? config.effort : (requested as TurnRequest["effort"]);
-            const liveKey = currentProviderIdentity?.modelKey ?? currentModel;
-            const vocabulary = liveKey !== undefined ? describeModel?.(liveKey, currentProviderIdentity?.providerId)?.efforts : undefined;
+            // Effort changes take effect after the pending switch (or return from
+            // fallback). Validate against the model that will receive the setting.
+            const nextIdentity = pendingModelSwitch?.resolution?.identity ?? fallbackFrom?.identity ?? currentProviderIdentity;
+            const nextKey = pendingModelSwitch?.model ?? fallbackFrom?.identity?.modelKey ?? fallbackFrom?.model ?? currentProviderIdentity?.modelKey ?? currentModel;
+            const vocabulary = nextKey !== undefined ? describeModel?.(nextKey, nextIdentity?.providerId)?.efforts : undefined;
             if (typeof target === "string" && vocabulary !== undefined && !vocabulary.includes(target)) {
               output.write({
                 type: "control_response",
                 requestId: cf.requestId,
                 ok: false,
-                error: { code: "invalid_effort", message: `effort "${target}" is not in model "${liveKey}"'s verified vocabulary (${vocabulary.join(", ")})` },
+                error: { code: "invalid_effort", message: `effort "${target}" is not in model "${nextKey}"'s verified vocabulary (${vocabulary.join(", ")})` },
               });
               continue;
             }
@@ -10235,7 +10238,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // claude's per-turn `result.usage` (fresh per prompt in SDK mode):
     // the sum of THIS turn's main-loop generations -- not a subagent's, not a tool's inner pass, which
     // land on `modelUsage` instead. Stamped on this turn's terminal result, priced row or not.
-    const turnUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation_1h_input_tokens: 0, reasoning_tokens: 0 };
+    const turnUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cache_creation_1h_input_tokens: 0, cache_creation_5m_input_tokens: 0, reasoning_tokens: 0 };
     // 0.0.108: the speed this turn's latest generation on a faster mode's row really ran at (absent: standard), and the
     // notes already shown this turn (each once).
     let turnSpeed: WireResultUsage["speed"] = "standard";
@@ -10259,8 +10262,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       output_tokens: turnUsage.output_tokens,
       server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 },
       service_tier: "standard",
-      // WS-23: the lifetime split the provider reported (the 1-hour share is a subset of the writes).
-      cache_creation: { ephemeral_1h_input_tokens: turnUsage.cache_creation_1h_input_tokens, ephemeral_5m_input_tokens: turnUsage.cache_creation_input_tokens - turnUsage.cache_creation_1h_input_tokens },
+      // The wire has only two lifetime fields. Other lifetimes contribute to the total alone.
+      cache_creation: { ephemeral_1h_input_tokens: turnUsage.cache_creation_1h_input_tokens, ephemeral_5m_input_tokens: turnUsage.cache_creation_5m_input_tokens },
       inference_geo: "",
       iterations: [],
       speed: turnSpeed,
@@ -10674,7 +10677,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         }
         turn = wireTable !== undefined ? turnFromWire(raced.value, wireTable) : raced.value;
         resendingPausedTurn = false;
-        if ("responseId" in turn && turn.responseId !== undefined) lastMainResponse = { id: turn.responseId, modelKey: currentProviderIdentity?.modelKey ?? currentModel };
+        lastMainResponse = turn.responseId
+          ? { id: turn.responseId, modelKey: currentProviderIdentity?.modelKey ?? currentModel }
+          : undefined;
         // Phase 5 Task 2 (R5-3): the ONE place this run folds a generation's reported usage into
         // the session's context accounting. A provider that reports no usage (every P1/P3/P4 test
         // double, and any real provider family that omits it) simply leaves the accountant reading
@@ -10690,8 +10695,17 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           turnUsage.output_tokens += turn.usage.outputTokens;
           turnContextTokens = turn.usage.inputTokens + (turn.usage.cacheReadTokens ?? 0) + (turn.usage.cacheWriteTokens ?? 0);
           turnUsage.cache_read_input_tokens += turn.usage.cacheReadTokens ?? 0;
-          turnUsage.cache_creation_input_tokens += turn.usage.cacheWriteTokens ?? 0;
-          turnUsage.cache_creation_1h_input_tokens += Math.min(turn.usage.cacheWrite1hTokens ?? 0, turn.usage.cacheWriteTokens ?? 0);
+          const writes = turn.usage.cacheWriteTokens ?? 0;
+          turnUsage.cache_creation_input_tokens += writes;
+          if (writes > 0) {
+            const hour = Math.min(Math.max(turn.usage.cacheWrite1hTokens ?? 0, 0), writes);
+            const twelveHours = Math.min(Math.max(turn.usage.cacheWrite12hTokens ?? 0, 0), writes - hour);
+            turnUsage.cache_creation_1h_input_tokens += hour;
+            // The remainder has this model's default lifetime, even on a request
+            // that asked for longer. Resolve it per generation in case of fallback.
+            const life = promptCacheLifeOf(currentModelDescription()?.cache, engineClock ? { at: engineClock() } : {});
+            if (life.lifeSeconds === 300) turnUsage.cache_creation_5m_input_tokens += writes - hour - twelveHours;
+          }
           turnUsage.reasoning_tokens += turn.usage.reasoningTokens ?? 0;
           // 0.0.108: what really ran on a faster mode's row, and why it ran at standard when it did (once per turn).
           if (turn.usage.speed !== undefined) turnSpeed = turn.usage.speed === "fast" || turn.usage.speed === "ultrafast" ? turn.usage.speed : "standard";
@@ -10777,7 +10791,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // is pre-first-byte, so re-running the round is a fresh request, never a replay; the session
         // then changes the TOP-LEVEL value for the rest of its life, the only form left, and says so
         // once. Sticky, so a second refusal cannot loop -- it surfaces like any other failure.
-        if (sentPerMessageBeta && !featureRejected("per-message-effort") && isPerMessageEffortRejection(err)) {
+        // A streamed error can also carry a 400 or 422. Once output began,
+        // changing request features and resending would replay the round.
+        const canRetryFeature = isProviderTurnError(err) && err.committed !== true;
+        if (canRetryFeature && sentPerMessageBeta && !featureRejected("per-message-effort") && isPerMessageEffortRejection(err)) {
           rejectFeature("per-message-effort");
           console.error(`winter: the provider refused per-message effort (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} now changes effort at the top level, which restarts the prompt cache on each change`);
           continue roundLoop;
@@ -10790,18 +10807,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // WS-23 (midconv): OpenAI's client tool search REFUSED -- same one-time, sticky fallback, to the
         // shape every other row has (loaded deferred tools as plain functions). A new epoch, since the
         // frozen list carried the native tool search.
-        if (sentAllowedTools && !featureRejected("allowed-tools") && isAllowedToolsRejection(err)) {
+        if (canRetryFeature && sentAllowedTools && !featureRejected("allowed-tools") && isAllowedToolsRejection(err)) {
           rejectFeature("allowed-tools");
           console.error(`winter: the provider refused tool_choice allowed_tools (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} no longer restricts its callable set that way (its tool search is unaffected)`);
           continue roundLoop;
         }
-        if (sentNativeToolSearch && !featureRejected("client-tool-search") && isToolSearchRejection(err)) {
+        if (canRetryFeature && sentNativeToolSearch && !featureRejected("client-tool-search") && isToolSearchRejection(err)) {
           rejectFeature("client-tool-search");
           forceNewToolEpoch = true;
           console.error(`winter: the provider refused its client tool search (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} now sends loaded deferred tools in its tool list`);
           continue roundLoop;
         }
-        if (sentToolChanges && !featureRejected("tool-changes") && isToolChangeRejection(err, sentToolChangeMessage)) {
+        if (canRetryFeature && sentToolChanges && !featureRejected("tool-changes") && isToolChangeRejection(err, sentToolChangeMessage)) {
           rejectFeature("tool-changes");
           console.error(`winter: the provider refused a mid-conversation tool change (${err instanceof Error ? err.message : String(err)}); session ${config.sessionId} now re-sends its tool list on each change, which restarts the prompt cache`);
           continue roundLoop;
@@ -10816,6 +10833,13 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         finalResult = isProviderTurnError(err)
           ? { type: "result", subtype: "success", is_error: true, result: text, terminal_reason: "api_error", api_error_status: err.status ?? null }
           : { type: "result", subtype: "error_during_execution", is_error: true, result: text };
+        break roundLoop;
+      }
+
+      // A provider can report cancellation itself, without a host interrupt winning
+      // the race above. Keep its usage, but never persist or execute partial output.
+      if (turn.stopReason === "aborted") {
+        interrupted = true;
         break roundLoop;
       }
 
@@ -10880,6 +10904,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       }
 
       if (turn.kind === "text") {
+        // A bot can finish silently after speaking through a tool. Only an explicit
+        // output limit tells us that the model ran out of room to answer.
+        if (turn.stopReason === "max_tokens" && turn.text.trim().length === 0) {
+          finalResult = {
+            type: "result", subtype: "success", is_error: true, terminal_reason: "api_error", api_error_status: null,
+            result: "The model reached its output limit before answering.",
+          };
+          break roundLoop;
+        }
         // Phase 6 Task 3 (R6-8): IN-DIALECT thinking blocks lead the content, carrying their REAL
         // signatures. `turn.thinking.blocks` is Anthropic-family only, by the seam's own contract --
         // a foreign `summary`/`exposed` never becomes a block here (that is what
@@ -11981,6 +12014,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         // concurrent call after the gap finished (a call left unanswered is no longer always a suffix).
         // Each call that threw carries its OWN text; a call that never started carries the round's first.
         turn.calls.forEach((call, index) => {
+          // A sibling still running when Stop arrived did not throw this error.
+          // Leave its slot for interruption padding below.
+          if (interrupted && !throwTextByIndex.has(index)) return;
           if (slots[index] === undefined) slots[index] = { type: "tool_result", tool_use_id: call.id, content: `[error: ${throwTextByIndex.get(index) ?? toolThrowText}]`, error: true };
         });
       }

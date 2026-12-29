@@ -42,6 +42,17 @@ async function speak(model: string, baseUrl: string, text: string, more: Partial
 const listen = { onWords: () => {} };
 
 describe("a text is spoken", () => {
+  test("speech stopped before the first sentence keeps its own cancellation and emits no audio", async () => {
+    const p = provider(() => new Response(sound(1)));
+    let chunks = 0;
+    const speech = openSpeech({ model: "fish-audio/s3-pro", baseUrl: p.url, apiKey: KEY,
+      signal: AbortSignal.abort(), onAudio: () => { chunks++; } });
+    speech.say("Hello.");
+    await expect(speech.finish()).rejects.toMatchObject({ code: "aborted", message: "the speech was stopped", retryable: false });
+    expect(chunks).toBe(0);
+    expect(p.seen).toHaveLength(0);
+  });
+
   test("Fish Audio: the model in its header, raw samples back, priced by the text's bytes", async () => {
     const p = provider(() => new Response(sound(1)));
     const r = await speak("fish-audio/s3-pro", p.url, "Schöne Grüße.", { voice: "clara", language: "de-DE", speed: 3 });
@@ -312,6 +323,13 @@ describe("a plugin's speaker", () => {
     expect(await said(400)).toBe("Fish Audio couldn't speak it.");
     expect(await said(200, null)).toBe("To speak, add your Fish Audio key in Settings first.");
     await expect(FISH.speak({ text: "One.", model: "s9" }, host(() => new Response()).ctx)).rejects.toThrow('Fish Audio has no voice model "s9" here.');
+  });
+
+  test("a cancelled voice list stays a typed stop in the plugin and sends nothing", async () => {
+    const h = host(() => Response.json({ items: [], total: 0 }));
+    const signal = AbortSignal.abort();
+    await expect(FISH.voices({}, { ...h.ctx, signal })).rejects.toMatchObject({ code: "aborted", retryable: false });
+    expect(h.seen).toHaveLength(0);
   });
 
   test("ready and voices", async () => {

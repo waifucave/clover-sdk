@@ -24,6 +24,29 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - Ark's prices: Seed Evolving at its new list, Seed 2.0's length tiers, and Seed 1.8's output at the rate for an answer over 200 tokens (it was a quarter of that).
 - Alibaba's China prices record the ordinary tier with the longer ones beside it; several rows charged every prompt at the top tier.
 - Alibaba's international prices follow its list again, with each length tier: several rows charged every prompt at the top tier or at older figures, and Qwen3 VL Plus had no price.
+
+## 0.0.165
+
+- Stopping before a request or during a retry wait now gives speech and model callers the same cancellation code as stopping an active request.
+- An effort change queued during a tool round is checked against the model selected for the next turn.
+- When Stop interrupts a parallel batch, a stalled tool keeps its interrupted result even if another tool threw.
+- Cache writes with a twelve-hour lifetime or a thirty-minute model default stay in the total without being labeled as five-minute writes.
+- Cache diagnostics stop comparing against a stale reply when the latest response has no id.
+- A repeated message start opens one reply. A different response id stops the stream before two answers can be joined.
+- Nested stream errors keep their original failure type and cannot trigger fallback after output has started.
+- Once a response starts, a feature error no longer resends the prompt or disables a feature for later turns.
+- Stop releases a stalled stream reader and keeps late text and calls out of the next turn.
+- A model can finish silently, including after a tool call. An empty reply cut off by the output limit reports that limit.
+- Cancellation at a retry boundary prevents the next request and any further retry notice.
+- Repeated tool events keep one call and its original arguments. Conflicting or out-of-order events stop the response.
+- Compaction keeps the conversation intact when a model refuses, pauses or cuts off a summary.
+- A provider cancellation ends the turn as interrupted, leaving partial output and calls out of the conversation.
+- The first stop ends a response. Late events can no longer replace a refusal with a tool call.
+- A stream that ends without a stop reports an incomplete response and never runs its tool calls.
+- Read goes through a file in pieces and holds only the lines it shows, for a PDF's page count too. What the model gets is unchanged. Two lines out of a 224 MB log took 600 MB of memory before and take 13 MB now.
+- Read on a very large file (a disk image, a log of many gigabytes) answers from what it needs: a range asked for ends when it is complete, a file that isn't text is refused at its first NUL byte, and nothing past the first 2 GiB is counted or looked for, which it says. Such a file was refused as too big before. Other work goes on meanwhile, and Stop ends the read.
+### Asian providers
+
 - Xiaomi's MiMo V2.5 and V2.5 Pro, retired on 21 October, are marked ended with their V2.6 successors.
 - Tencent's Hy3 and Hy4 are no longer sent `thinking: enabled`, which came with a budget of 8,192 thinking tokens; they think by default at the chosen effort.
 - A forced tool choice goes as `auto` on a model that keeps thinking because it has no off switch.
@@ -52,7 +75,7 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - iFlytek Spark is asked for its tool calls in the array form (`tool_calls_switch`); without it a call came back as one object and was not run.
 - MiniMax's status envelope is read on MiniMax's own answers only.
 - A MiniMax refusal sent as a single JSON document is shown instead of reported as a cut stream, and StepFun's cache hits are counted as cache reads instead of fresh input.
-- Kimi K3.2 Flash is offered on both Moonshot platforms, and the K2 models there, closed to new accounts, carry their expected end.
+- Kimi K3.2 Flash is offered on both Moonshot platforms (no price stated yet), and the K2 models there, closed to new accounts, carry their expected end.
 - Doubao reasoning models are asked for a full answer when the host sets no output limit (Ark stopped the answer at 4,096 tokens); a host's limit above 65,536 goes as `max_tokens`. StepFun gets its limit as `max_tokens`.
 - Moonshot and MiMo on the Messages protocol get the key as `Authorization: Bearer`, as they document. MiMo's `content_filter` and `repetition_truncation` endings are read as a refusal and a cut-off answer, and a forced tool choice goes as `auto` on MiMo, and so does a named tool on Moonshot's Messages rows.
 - A tool loop on Tencent TokenHub's `hy4` and `hy4-flash` and on Doubao's Seed 1.8 and 2.x models gets its `reasoning_content` back, and Ark's `encrypted_content` is kept and returned with it; neither was sent.

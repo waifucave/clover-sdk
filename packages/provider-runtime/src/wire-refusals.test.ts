@@ -50,6 +50,20 @@ function context(providerId: string) {
 }
 
 for (const [providerId, adapter] of Object.entries(surfaces)) {
+  test(`${providerId} a turn stopped before the first attempt sends nothing and never signals a retry`, async () => {
+    let sends = 0;
+    let notices = 0;
+    // Leave the reader live so this exercises the adapter's own cancellation path.
+    const stopped = runWithProviderTransport(async () => {
+      sends++;
+      return Response.json({}, { status: 400 });
+    }, () => foldProviderStream(adapter.streamTurn({
+      model: "fixture", messages: [{ role: "user", content: "go" }], signal: AbortSignal.abort(),
+    }, context(providerId)), { sink: { onRetry: () => { notices++; } } }));
+    await expect(stopped).rejects.toMatchObject({ error: { code: "aborted", retryable: false } });
+    expect([sends, notices]).toEqual([0, 0]);
+  });
+
   test(`${providerId} reports a refusal even if its body never finishes`, async () => {
     const caller = new AbortController();
     const guard = setTimeout(() => caller.abort(), 500);

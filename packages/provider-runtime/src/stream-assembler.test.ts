@@ -14,6 +14,110 @@ const ANTHROPIC: MessageOrigin = { providerId: "anthropic", modelKey: "anthropic
 const OPENROUTER: MessageOrigin = { providerId: "openrouter", modelKey: "openrouter/anthropic/claude-sonnet-5.5", family: "openai" };
 
 describe("foldProviderStream (provider-runtime)", () => {
+  test("repeated message starts produce one frame and a changed response id cannot join two answers", async () => {
+    const start = { type: "message_start", id: "a", model: "fixture" } as const;
+    const delta = { type: "text_delta", text: "ha" } as const;
+    const done = { type: "done", stopReason: "end_turn" } as const;
+    const raw: AssemblerStreamEvent[] = [];
+    const turn = await foldProviderStream(events([start, delta, start, delta, done]), {
+      sink: { onStreamEvent: (e) => raw.push(e) },
+    });
+    expect(turn).toMatchObject({ text: "haha", responseId: "a" });
+    expect(raw.filter((e) => e.type === "message_start")).toHaveLength(1);
+    await expect(foldProviderStream(events([start, delta, { ...start, id: "b" }, delta, done])))
+      .rejects.toMatchObject({ committed: true, error: { retryable: false } });
+  });
+
+  test("a nested error cannot undo output already shown by the outer stream", async () => {
+    const failure = new ProviderStreamError({ code: "server", message: "busy", retryable: true }, false);
+    async function* nested(): AsyncIterable<ProviderEvent> {
+      yield { type: "text_delta", text: "partial" };
+      throw failure;
+    }
+    await expect(foldProviderStream(nested())).rejects.toMatchObject({ committed: true, error: failure.error });
+    expect(failure.committed).toBe(false);
+  });
+
+  test("Stop releases a silent read and late text and calls never reach the host", async () => {
+    const controller = new AbortController();
+    const seen: string[] = [];
+    let reading!: () => void, release!: () => void;
+    const started = new Promise<void>((resolve) => { reading = resolve; });
+    const resume = new Promise<void>((resolve) => { release = resolve; });
+    async function* stalled(): AsyncGenerator<ProviderEvent> {
+      yield { type: "text_delta", text: "first" };
+      reading();
+      await resume;
+      yield { type: "text_delta", text: "late" };
+      yield* fakeToolCallTurn([{ id: "late", name: "lookup", input: {} }]);
+    }
+    const result = foldProviderStream(stalled(), { signal: controller.signal, sink: { onTextDelta: (s) => seen.push(s) } })
+      .catch((err: unknown) => err);
+    await started;
+    controller.abort();
+    const atStop = await Promise.race([result, new Promise((resolve) => setTimeout(() => resolve("still waiting"), 0))]);
+    release();
+    await result;
+    expect(seen).toEqual(["first"]);
+    expect(atStop).toMatchObject({ committed: true, error: { code: "aborted", retryable: false } });
+  });
+
+  test("repeated tool boundaries keep the original arguments and one live block", async () => {
+    const raw: AssemblerStreamEvent[] = [];
+    const start = { type: "tool_call_start", id: "a", name: "lookup" } as const;
+    const end = { type: "tool_call_end", id: "a" } as const;
+    const turn = await foldProviderStream(events([
+      start, { type: "tool_call_delta", id: "a", argumentsJsonDelta: '{"q":' },
+      start, { type: "tool_call_delta", id: "a", argumentsJsonDelta: '"雪"}' },
+      end, end, { type: "done", stopReason: "tool_use" },
+    ]), { sink: { onStreamEvent: (e) => raw.push(e) } });
+    expect(turn).toMatchObject({ calls: [{ id: "a", name: "lookup", input: { q: "雪" } }] });
+    expect(raw.filter((e) => e.type === "content_block_start")).toHaveLength(1);
+    expect(raw.filter((e) => e.type === "content_block_stop")).toHaveLength(1);
+  });
+
+  test("out-of-order arguments and conflicting names cannot produce a different runnable call", async () => {
+    const start = { type: "tool_call_start", id: "a", name: "lookup" } as const;
+    const end = { type: "tool_call_end", id: "a" } as const;
+    const delta = { type: "tool_call_delta", id: "a", argumentsJsonDelta: "{}" } as const;
+    const bad: ProviderEvent[][] = [
+      [delta, start, end], [end, start, delta], [start, end, delta],
+      [start, { ...start, name: "other" }, end], [start, end, start, end],
+    ];
+    for (const sequence of bad) {
+      await expect(foldProviderStream(events([...sequence, { type: "done", stopReason: "tool_use" }])))
+        .rejects.toMatchObject({ committed: true, error: { retryable: false } });
+    }
+  });
+
+  test("a refusal ends the stream even if a second stop and a call follow it", async () => {
+    const raw: AssemblerStreamEvent[] = [];
+    const turn = await foldProviderStream(events([
+      { type: "text_delta", text: "Declined" },
+      { type: "done", stopReason: "refusal" },
+      ...fakeToolCallTurn([{ id: "late", name: "lookup", input: {} }]),
+    ]), { sink: { onStreamEvent: (e) => raw.push(e) } });
+    expect(turn).toMatchObject({ kind: "text", text: "Declined", stopReason: "refusal" });
+    expect(raw.filter((e) => e.type === "message_stop")).toHaveLength(1);
+    expect(raw.at(-1)?.type).toBe("message_stop");
+  });
+
+  test("a stream ending without a stop never returns a partial answer or a runnable call", async () => {
+    const cuts: ProviderEvent[][] = [
+      [],
+      [{ type: "text_delta", text: "half" }],
+      [{ type: "thinking_summary_delta", text: "planning" }],
+      [{ type: "tool_call_start", id: "a", name: "lookup" }, { type: "tool_call_delta", id: "a", argumentsJsonDelta: '{"q":' }],
+      fakeToolCallTurn([{ id: "a", name: "lookup", input: {} }]).slice(0, -1),
+    ];
+    for (const cut of cuts) {
+      const summaries: string[] = [];
+      await expect(foldProviderStream(events(cut), { sink: { onReasoningSummary: (s) => summaries.push(s) } }))
+        .rejects.toMatchObject({ committed: cut.length > 0, error: { code: "network", retryable: cut.length === 0 } });
+      expect(summaries).toEqual([]);
+    }
+  });
+
   test("a text turn: the text, usage with the provider's reported cost, the stop reason and the response id", async () => {
     const turn = await foldProviderStream(events(fakeTextTurn(["Hel", "lo"], { id: "resp-1", usage: { inputTokens: 10, outputTokens: 2, reportedCostUsd: 0.0004 } })));
     expect(turn).toEqual({
