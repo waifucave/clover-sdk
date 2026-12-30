@@ -785,7 +785,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     // `candidatesTokenCount` without repeating `thoughtsTokenCount` -- which is exactly the shape a
     // provider that only restates what changed produces.
     let candidatesTokens = 0;
-    let thoughtsTokens = 0;
+    let thoughtsTokens: number | undefined;
     let cacheReadTokens: number | undefined;
     const signatures: GoogleThoughtSignatureItem[] = [];
     let partIndex = 0;
@@ -828,8 +828,8 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
         if (typeof usage?.["promptTokenCount"] === "number") inputTokens = usage["promptTokenCount"];
         if (typeof usage?.["candidatesTokenCount"] === "number") candidatesTokens = usage["candidatesTokenCount"];
         // The family bills reasoning separately from the visible answer, so the two are SUMMED into
-        // the seam's single `outputTokens` -- reporting only the visible half would under-report a
-        // reasoning turn's real cost.
+        // the seam's `outputTokens` -- reporting only the visible half would under-report a reasoning
+        // turn's real cost. The thoughts' own count goes on as `reasoningTokens`, a part of that sum.
         if (typeof usage?.["thoughtsTokenCount"] === "number") thoughtsTokens = usage["thoughtsTokenCount"];
         if (typeof usage?.["cachedContentTokenCount"] === "number") cacheReadTokens = usage["cachedContentTokenCount"];
 
@@ -936,7 +936,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
     // Review r1 finding 5: `promptTokenCount` INCLUDES `cachedContentTokenCount` -- normalized to the
     // seam's convention (types.ts): non-cached input, cache read disjoint, the sum counted once.
     const cachedRead = cacheReadTokens === undefined ? undefined : Math.max(0, Math.min(cacheReadTokens, inputTokens));
-    yield { type: "usage", inputTokens: inputTokens - (cachedRead ?? 0), outputTokens: candidatesTokens + thoughtsTokens, ...(cachedRead !== undefined ? { cacheReadTokens: cachedRead } : {}) };
+    yield { type: "usage", inputTokens: inputTokens - (cachedRead ?? 0), outputTokens: candidatesTokens + (thoughtsTokens ?? 0), ...(cachedRead !== undefined ? { cacheReadTokens: cachedRead } : {}), ...(thoughtsTokens !== undefined ? { reasoningTokens: thoughtsTokens } : {}) };
     yield { type: "done", stopReason };
   }
 

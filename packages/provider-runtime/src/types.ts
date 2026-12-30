@@ -420,7 +420,8 @@ export type ProviderEvent =
       /**
        * WS-24 (follow-up 1): the Responses family's `output_tokens_details.reasoning_tokens` — a
        * SUBSET of `outputTokens`, never added on top (the vendor bills reasoning tokens as ordinary
-       * output). Anthropic reports no separate reasoning count (its thinking tokens ARE the visible
+       * output). Google's `thoughtsTokenCount` is carried the same way: it is added into `outputTokens`,
+       * and named here where Google sent it. Anthropic reports no separate reasoning count (its thinking tokens ARE the visible
        * thinking blocks), so its adapter leaves this absent rather than inventing a zero.
        */
       reasoningTokens?: number;
