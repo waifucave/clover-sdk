@@ -250,6 +250,8 @@ describe("Google's Live API on Google Cloud", () => {
     a.say("Fixed.");
     a.end();
     await until(() => p.got.some((m) => m.realtimeInput?.text?.includes("Fixed.")));
+    // What it counts gives no cost while it isn't known whether the counts add up.
+    p.say({ usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 50, candidatesTokensDetails: [{ modality: "AUDIO", tokenCount: 50 }] } });
     p.say({ goAway: { timeLeft: "60s" } });
     await until(() => h.ending.length === 1);
     p.close(1011);

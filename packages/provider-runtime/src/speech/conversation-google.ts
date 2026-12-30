@@ -26,7 +26,7 @@ export const google: DriverMaker = (m, address, req, told): Driver => {
     t.handOver(e.call_id, request);
   };
 
-  /** What it says it used since the last time, at the catalogue's price. */
+  /** What it says it used since the last time ("incremental per-turn token usage deltas", its guide), at the catalogue's price. */
   const bill = (u: Event | undefined): void => {
     const price = m.tokens;
     if (price === undefined || u === undefined) return;
@@ -37,6 +37,8 @@ export const google: DriverMaker = (m, address, req, told): Driver => {
     };
     const i = of(u.input_tokens_by_modality), c = of(u.cached_tokens_by_modality), o = of(u.output_tokens_by_modality);
     const thought = typeof u.total_thought_tokens === "number" ? u.total_thought_tokens : 0;
+    // A report that counts nothing says nothing of the cost.
+    if (i.audio + i.text + o.audio + o.text + thought === 0) return;
     told.paid((Math.max(0, i.audio - c.audio) * price.audioIn + c.audio * (price.audioCached ?? price.audioIn) + o.audio * price.audioOut + Math.max(0, i.text - c.text) * price.textIn + c.text * (price.textCached ?? price.textIn) + (o.text + thought) * price.textOut) / 1e6);
   };
 

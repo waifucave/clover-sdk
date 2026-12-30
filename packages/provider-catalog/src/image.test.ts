@@ -54,6 +54,17 @@ describe("the image catalogue", () => {
     expect([grok.price, grok.perInputImageUsd]).toEqual([[{ usd: 0.04, size: "1k", quality: "low" }, { usd: 0.06, size: "2k", quality: "low" }], 0.01]);
     expect(row("xai/grok-imagine-image")!.price).toEqual([{ usd: 0.02 }]);
   });
+  test("OpenAI's price per picture is its table's output tokens at the row's own price for them", () => {
+    const row = (name: string) => IMAGE_MODELS.find((m) => m.id === `openai/${name}`)!;
+    const at = (name: string, size?: string, quality?: string) => imagePriceAt(row(name), new Date("2026-12-30"), { ...(size !== undefined ? { size } : {}), ...(quality !== undefined ? { quality } : {}) });
+    const come = (name: string, tokens: number) => Math.round(tokens * row(name).tokens!.imageOut) / 1e6;
+    expect([at("gpt-image-2.6-flare", "1024x1024", "low"), at("gpt-image-2.6-sunburst", "1024x1536", "medium")]).toEqual([come("gpt-image-2.6-flare", 824), come("gpt-image-2.6-sunburst", 1132)]);
+    expect([at("gpt-image-2.5-flare", "1024x1024", "medium"), at("gpt-image-2.5-sunburst", "1536x1024", "max")]).toEqual([come("gpt-image-2.5-flare", 439), come("gpt-image-2.5-sunburst", 5488)]);
+    expect([at("gpt-image-2", "1024x1024", "medium"), at("gpt-image-2", "1024x1536", "high")]).toEqual([come("gpt-image-2", 1756), come("gpt-image-2", 5488)]);
+    // Another size, and a size or a quality left to the model: OpenAI states no number.
+    expect([at("gpt-image-2.6-flare", "1536x864", "low"), at("gpt-image-2.6-flare", "auto", "low"), at("gpt-image-2.6-flare", "1024x1024", "auto"), at("gpt-image-2.6-flare", "1024x1024"), at("gpt-image-2.6-flare", undefined, "low")]).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    for (const m of IMAGE_MODELS.filter((x) => x.provider === "openai")) expect([m.estimated, m.price.length]).toEqual([true, 3 * m.qualities!.length]);
+  });
   test("Stability has no row: it retired its image API on 10 December 2026 (https://docs.stability.ai/release-notes)", () => {
     expect(IMAGE_MODELS.filter((m) => m.provider === "stability")).toEqual([]);
   });

@@ -121,7 +121,16 @@ describe("Google GenerateContent: the live request", () => {
     const adapter = testGoogleAdapter();
     await withFake({ routes: googleCorpusRoutes() }, async (fake) => {
       const turn = await foldTurn(adapter, { model: GOOGLE_MODELS.splitUsage, messages: [{ role: "user", content: "go" }] }, googleContext(fake.url));
-      expect(turn.usage).toEqual({ inputTokens: 10, outputTokens: 13 });
+      expect(turn.usage).toEqual({ inputTokens: 10, outputTokens: 13, reasoningTokens: 9 });
+    });
+  });
+
+  test("the thoughts are counted apart where Google sends their count, and not named where it sends none", async () => {
+    const adapter = testGoogleAdapter();
+    await withFake({ routes: googleCorpusRoutes() }, async (fake) => {
+      const usage = async (model: string) => (await foldTurn(adapter, { model, messages: [{ role: "user", content: "go" }] }, googleContext(fake.url))).usage;
+      expect(await usage(GOOGLE_MODELS.usage)).toMatchObject({ outputTokens: 37, reasoningTokens: 7 });
+      expect(await usage(GOOGLE_MODELS.main)).toEqual({ inputTokens: 3, outputTokens: 1 });
     });
   });
 
