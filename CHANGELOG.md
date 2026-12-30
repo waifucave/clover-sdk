@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.170
 
 - What a provider says a generation cost now counts as its cost. The ledger takes that amount in place of the price reckoned from the catalogue, `total_cost_usd` and `maxBudgetUsd` follow it, and it counts where the catalogue has no price. A provider that says 0 is 0; one that says nothing is priced as before.
 - For a host: `modelUsage[..].costBasis` has two new values. "list": the catalogue's prices, as before. "reported": the provider said what every generation of the row cost. "mixed": it said so for some; the rest are at the catalogue's price, or at nothing where it has none. `reportedCostUSD` on a row is the part of `costUSD` the provider stated. The pinned type knows "list", "managed" and "unknown" only, so these two are this runtime's own.
