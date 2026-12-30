@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.169
 
 - OpenAI's image models have a price per picture (`estimated: true`): the output tokens its guide states for 1024x1024, 1536x1024 and 1024x1536 at each quality, at the row's price for them. `imagePluginHandlers`' `quote` gives it where both a size and a quality are named. It leaves out what goes in and unfinished pictures. For another size, or a size or quality left to the model, there is none.
 - A conversation billed by tokens alone has no `costUsd` until the provider's count of something has come, instead of 0: in `spent()` and in its end.
