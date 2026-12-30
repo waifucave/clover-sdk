@@ -33,9 +33,19 @@ function host(o: { status?: number; body?: unknown; key?: string | null; down?: 
 describe("a plugin's listener over a speech model", () => {
   test("writes a recording down with the host's key, which it never sees", async () => {
     const h = host();
-    expect(await OPENAI.listen({ ...SOUND, language: "de" }, h.ctx)).toEqual({ text: "Hello." });
+    expect(await OPENAI.listen({ ...SOUND, language: "de" }, h.ctx)).toMatchObject({ text: "Hello." });
     expect(h.seen.map((s) => [s.path, s.auth])).toEqual([["/v1/audio/transcriptions", "Bearer the-persons-dummy"]]);
     expect(h.seen[0]!.raw).not.toContain("speech-key-");
+  });
+
+  test("says what it cost, by the seconds of the sound", async () => {
+    const said = await OPENAI.listen(SOUND, host().ctx);
+    expect(said).toEqual({ text: "Hello.", seconds: 1, costUsd: expect.any(Number) });
+    expect((said as { costUsd: number }).costUsd).toBeCloseTo(0.27 / 3600, 12);
+  });
+
+  test("a file whose length nobody says has no cost, rather than 0", async () => {
+    expect(await OPENAI.listen({ audio: new Uint8Array(100), format: "mp3" }, host().ctx)).toEqual({ text: "Hello." });
   });
 
   test("says what went wrong in one sentence, with nothing of the provider's own in it", async () => {

@@ -38,7 +38,8 @@ export const isTurnConnectionLog = (event: object) => diagnostics.has(event);
 
 export function logTurnConnection(
   log: ProviderContext["log"], providerId: string, start: number,
-  reason: "network_changed" | "no_headers" | "network" | "socket_open_failed" | "socket_send_failed" | "socket_closed" | "no_first_event",
+  reason: "network_changed" | "no_headers" | "network" | "socket_open_failed" | "socket_send_failed" | "socket_closed" | "no_first_event"
+    | "socket_refused" | "socket_auth_refused" | "socket_error" | "socket_skipped" | "socket_busy",
   next: "retry" | "stop" | "http" | "reconnect", attempt: number,
 ): void {
   const event = {

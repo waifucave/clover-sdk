@@ -13,6 +13,10 @@ corresponds to one `chore(release): vX.Y.Z` commit.
 - A conversation model that is `onlyAsked` (Qwen Omni) can be given one whole answer to each ask. What an agent says by itself, and a note, are refused there.
 - A conversation's `costUsd` is absent where its model has no price in dollars, instead of 0. A host that reads it has to expect that.
 - A conversation model's `endpoint` is absent where the address is the account's own (`ownAddress` says what it looks like). `openConversation` and `speechConversationHandlers` take it as `baseUrl`, and the account's names for its models as `deployment` and `deployments`.
+- OpenAI, xAI, Codex and Azure over a WebSocket: a finished answer keeps its connection, so the next step sends only what is new. Since 0.0.165 the engine closed it after every answer, and each step connected again and sent the whole conversation. An answer that is stopped still ends the connection.
+- A lost network no longer switches the WebSocket off for every conversation with a provider. Only the conversation that lost its line goes over ordinary requests, for a minute, then twice as long each time in a row, up to a quarter of an hour. A provider that refuses the WebSocket twice in a row is still left alone for an hour. A server that is busy (429 or 5xx) counts as a lost line, and a key that is refused (401 or 403) as neither.
+- Every fall back from the WebSocket to ordinary requests is logged once, as `provider.request.connection` with the provider and the reason. New reasons: `socket_refused`, `socket_auth_refused`, `socket_error` (an error before the answer began), `socket_skipped` and `socket_busy`. A conversation that skips the WebSocket says so once, not at every step. A refused handshake was `socket_open_failed` before; that is now a lost line alone.
+- `speechSpeakerHandlers` has `spent({ take })`: what a take has cost so far, also after it was cut off. A text spoken whole can be given a `name` and asked for by it. `speechListenerHandlers`' `listen` answers `seconds` and `costUsd` beside the text. A cost nobody knows is absent, never 0; a free model's is 0.
 
 ## 0.0.167
 

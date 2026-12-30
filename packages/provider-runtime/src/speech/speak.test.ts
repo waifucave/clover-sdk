@@ -324,6 +324,34 @@ describe("a plugin's speaker", () => {
     await expect(new Response(bad).arrayBuffer()).rejects.toThrow("Your Fish Audio account has no credit left.");
   });
 
+  test("what a take has cost so far, also after it was cut off; nothing for one that was never asked for", async () => {
+    const h = host((x) => sse({ audio_base64: b64(sound(1)), chunk_seq: 0, chunk_audio_offset_sec: 0, alignment: { segments: [{ text: x.json.text, start: 0, end: 1 }] } }));
+    const reader = (await FISH.speak({ take: "c1", model: "s3-pro" }, h.ctx)).getReader();
+    expect(await FISH.spent({ take: "c1" })).toEqual({ characters: 0, seconds: 0 });
+    await FISH.say({ take: "c1", text: "One. " });
+    await FISH.say({ take: "c1", flush: true });
+    await reader.read();
+    await reader.cancel();
+    const spent = (await FISH.spent({ take: "c1" }))!;
+    expect(spent).toEqual({ characters: 4, seconds: 1, costUsd: expect.any(Number) });
+    expect(spent.costUsd).toBeCloseTo((4 / 1e6) * voicePriceAt(VOICE_MODELS.find((m) => m.id === "fish-audio/s3-pro")!.price, new Date()).usd, 12);
+    expect(await FISH.spent({ take: "never" })).toBeUndefined();
+  });
+
+  test("a text spoken whole can be asked too, by the name it was given", async () => {
+    const h = host(() => new Response(sound(1)));
+    await new Response(await FISH.speak({ text: "One. Two.", name: "n1", model: "s3-pro" }, h.ctx)).arrayBuffer();
+    expect(await FISH.spent({ name: "n1" })).toMatchObject({ characters: 8, seconds: 2, costUsd: expect.any(Number) });
+  });
+
+  test("what the provider refused has no cost, rather than 0; a free model's is 0", async () => {
+    await FISH.speak({ text: "One.", name: "n2", model: "s3-pro" }, host(() => Response.json({}, { status: 402 })).ctx).catch(() => undefined);
+    expect(await FISH.spent({ name: "n2" })).toEqual({ characters: 0, seconds: 0 });
+    stop!();
+    await new Response(await FISH.speak({ text: "One.", name: "n3" }, host(() => new Response(sound(1))).ctx)).arrayBuffer();
+    expect(await FISH.spent({ name: "n3" })).toMatchObject({ costUsd: 0 });
+  });
+
   test("what went wrong before the first sound is one plain sentence", async () => {
     const said = async (status: number, key?: null) => { const e = (await FISH.speak({ text: "One." }, host(() => Response.json({ message: "the-persons-dummy and more" }, { status }), key === null ? null : undefined).ctx).catch((x: Error) => x)) as Error; stop!(); return e.message; };
     expect(await said(401)).toBe("Fish Audio didn't take your key.");

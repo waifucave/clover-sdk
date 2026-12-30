@@ -70,7 +70,8 @@ const { text, language, seconds, costUsd } = await transcribe({
 A host that keeps the key to itself passes its placeholder as `apiKey` and runs the call inside `runWithProviderTransport(keyedTransport(fetch, placeholder, authName), ...)`. A failure is a `ProviderRequestError` with the same codes as a
 model call's (`auth`, `billing`, `rate_limit`, `capability`, `aborted` ...); neither the sound nor the words are ever in it.
 
-A plugin whose host keeps the key exports `speechListenerHandlers({ model, auth, name })`: its `listen` and `ready`.
+A plugin whose host keeps the key exports `speechListenerHandlers({ model, auth, name })`: its `listen` and `ready`. `listen` answers the `text` with its `seconds` and `costUsd`,
+both absent where nobody says how long the sound was.
 
 As it is spoken, for a model whose `live` in the catalogue is built:
 
@@ -107,7 +108,8 @@ the ear, such as code or a table, is the caller's to leave out.
 A failure is a `ProviderRequestError`, and what came before a sentence that failed is still handed over. The key works as for `transcribe`. A plugin whose host
 keeps it exports `speechSpeakerHandlers({ models, auth, name })`: its `speak`, `ready` and `voices`. For a text still being written, `speak({ take, voice })` answers
 a stream that stays open, `say({ take, text })` adds to it, the last call with `end: true`, and `heard({ take, seconds })` answers as above. ElevenLabs takes its key in `xi-api-key`, so the plugin's
-`auth` entry places it there.
+`auth` entry places it there. `spent({ take })` answers the characters, seconds and `costUsd` of a take so far, also after it was cut off, for a minute after its end; a text spoken
+whole is given a `name` (`speak({ text, name })`) and asked for with `spent({ name })`. `costUsd` is absent while the provider has taken nothing.
 
 ## A spoken conversation
 

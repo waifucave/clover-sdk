@@ -23,7 +23,7 @@ const FORMATS: Readonly<Record<string, AudioFile | "pcm16">> = { "pcm16-16k": "p
 const base = (l: string): string => l.toLowerCase().split(/[-_]/)[0]!;
 
 export function speechListenerHandlers(o: SpeechListenerOptions): {
-  listen(args: { audio?: unknown; format?: unknown; language?: unknown }, ctx: SpeechHandlerContext): Promise<{ text: string } | { note: string }>;
+  listen(args: { audio?: unknown; format?: unknown; language?: unknown }, ctx: SpeechHandlerContext): Promise<{ text: string; /** The length of the sound. */ seconds?: number; /** Absent where neither the provider nor the sound says how much there was. */ costUsd?: number } | { note: string }>;
   ready(args: { language?: unknown } | null | undefined, ctx: SpeechHandlerContext): Promise<{ ready: boolean; why?: string; languages?: readonly string[] }>;
 } {
   const model = speechModel(o.model);
@@ -35,10 +35,10 @@ export function speechListenerHandlers(o: SpeechListenerOptions): {
       if (!(args.audio instanceof Uint8Array) || format === undefined) throw new TypeError("a listener is given a recording, as its audio and format");
       const { audio } = args;
       try {
-        const { text } = await withHostKey(ctx, o.auth, (apiKey) => transcribe({
+        const { text, seconds, costUsd } = await withHostKey(ctx, o.auth, (apiKey) => transcribe({
           model: model.id, audio, format, apiKey, signal: ctx.signal, ...(typeof args.language === "string" && args.language !== "" ? { language: args.language } : {}),
         }));
-        return { text };
+        return { text, ...(seconds !== undefined ? { seconds } : {}), ...(costUsd !== undefined ? { costUsd } : {}) };
       } catch (err) {
         if (ctx.signal.aborted) throw err;
         return { note: whyNot(err, { name: o.name, aim: "To write down what you say", what: "write down speech", it: "write it down" }) };

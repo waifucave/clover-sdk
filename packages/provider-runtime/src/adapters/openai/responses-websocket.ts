@@ -24,13 +24,16 @@
 //   - `previous_response_not_found` on a delta -> one full request on the same socket;
 //   - the socket closed before the turn's first event (a drop, the 60-minute limit) -> one full request on
 //     a new socket;
-//   - no first event within the header timeout -> the turn runs over HTTP and the conversation stays there;
+//   - no first event within the header timeout, on a socket that never answered -> the turn runs over HTTP and
+//     the conversation stays there;
 //   - any other failure before the first event (an `error` frame) -> the turn runs over HTTP,
 //     exactly as it would have without the socket, with every recovery that path has; two such turns in a
 //     row (a model that does not take the mode) keep the conversation on HTTP;
-//   - a handshake that does not open within `connectTimeoutMs` (a refused upgrade -- Bun reports a 426
-//     only as an error before `open`, indistinguishable from a network failure -- or a timeout) -> HTTP
-//     for the rest of the conversation;
+//   - a handshake the provider refused (it answered, and not with a socket) -> HTTP for the rest of the
+//     conversation;
+//   - a line that was lost (no connection, no answer within `connectTimeoutMs`, a busy server's 429 or 5xx, a
+//     socket closed under the turn twice, one that had answered before and fell silent, a changed network) ->
+//     HTTP for this conversation, for a minute, and twice as long each time in a row, up to a quarter of an hour;
 //   - AFTER the first event, a dropped socket ends the turn the way a dropped HTTP stream does: the stream
 //     ended before `response.completed`, a non-retryable error (bytes flowed, nothing is replayed). The
 //     next turn is a full request on a new socket.
@@ -49,9 +52,14 @@
 //
 // TWO MORE RULES (2026-12-11): two `previous_response_not_found` in a row for one conversation stop chaining it (every
 // later turn sends its whole input, on the socket); and two refused handshakes in a row for one provider and socket
-// URL skip the socket for every conversation there for an hour. A handshake refused 401 or 403 through a door (a
-// stale token, which only the HTTP path renews) is neither: that turn runs over HTTP, and the next tries the socket
-// again. The platform's socket never shows a refused handshake's status, so without a door every refusal counts.
+// URL skip the socket for every conversation there for an hour. A lost line never does: it says nothing of the
+// provider. A handshake refused 401 or 403 (a stale token, which only the HTTP path renews) is neither: that turn runs
+// over HTTP, and the next tries the socket again; twice in a row and it counts as a lost line. Bun's socket names the
+// status only in its error's words; where a platform's says nothing at all (Node's), it counts as a lost line.
+//
+// EVERY FALL BACK IS LOGGED ONCE (`provider.request.connection`, with `next: "http"`), with its reason: a turn that
+// tried the socket says why it left it. A turn that skips it says so once for a conversation that said nothing yet since
+// its last turn on the socket, not at every step.
 
 import { loadCatalog, type WinterCatalog } from "@waifucave/clover-provider-catalog";
 import { ProviderStallError, streamFailure } from "../../errors.ts";
@@ -96,6 +104,9 @@ const MAX_NOT_FOUND_IN_A_ROW = 2;
 const MAX_REFUSED_HANDSHAKES = 2;
 /** ...for this long. */
 export const REFUSED_HANDSHAKE_SKIP_MS = 60 * 60_000;
+/** How long a conversation whose line was lost stays on HTTP: twice as long each time in a row, up to the second. */
+export const LOST_LINE_PAUSE_MS = 60_000;
+export const LOST_LINE_PAUSE_MAX_MS = 15 * 60_000;
 
 let bundledRows: Map<string, ResponsesWebSocketRow> | undefined;
 
@@ -173,8 +184,8 @@ export interface SocketTurnRequest {
  * The socket for this turn, or `undefined` when the turn goes over HTTP: the mode is off (`enabled: false`, which
  * holds through a socket door too) or the row does not take it, the endpoint is not the row's own, there is no
  * conversation key, a transport hook is in scope without a socket door, the handshake was refused before (this
- * conversation's, or twice in the last hour for this provider and URL), or another turn of the conversation is in
- * flight.
+ * conversation's, or twice in the last hour for this provider and URL), the conversation's line was lost a moment ago,
+ * or another turn of the conversation is in flight.
  */
 export function socketTurnFor(options: ResponsesWebSocketOptions, req: SocketTurnRequest): ResponsesSocketTurn | undefined {
   if (options.enabled === false) return undefined;
@@ -192,10 +203,13 @@ export function socketTurnFor(options: ResponsesWebSocketOptions, req: SocketTur
   const socketUrl = socketUrlFor(req.url, req.endpoint.policy);
   if (socketUrl === undefined) return undefined;
   const handshakeKey = `${req.providerId}\u0000${socketUrl}`;
-  if (handshakeSkipped(handshakeKey)) return undefined;
   const key = `${req.providerId}\u0000${req.url}\u0000${req.cacheKey}`;
   const chain = chainFor(key);
-  if (chain.httpOnly || chain.busy) return undefined;
+  if (chain.busy || chain.httpOnly || Date.now() < chain.pausedUntil || handshakeSkipped(handshakeKey)) {
+    if (!chain.told) logTurnConnection(req.log, req.providerId, performance.now(), chain.busy ? "socket_busy" : "socket_skipped", "http", 1);
+    chain.told = true;
+    return undefined;
+  }
   return new ResponsesSocketTurn(chain, socketUrl, req, {
     idleCloseMs: options.idleCloseMs ?? DEFAULT_IDLE_CLOSE_MS,
     maxConnectionAgeMs: options.maxConnectionAgeMs ?? DEFAULT_MAX_CONNECTION_AGE_MS,
@@ -235,7 +249,14 @@ interface Chain {
   busy: boolean;
   /** The handshake was refused, or the socket failed turns before their first event twice in a row: HTTP for the rest of the conversation. */
   httpOnly: boolean;
-  /** Turns in a row the socket failed before their first event (other than not-found and a close). */
+  /** Until when it stays on HTTP because its line was lost, and how often that happened in a row. */
+  pausedUntil: number;
+  lost: number;
+  /** Handshakes in a row refused 401 or 403. */
+  authRefused: number;
+  /** Why it is on HTTP was logged, since its last turn on the socket. */
+  told: boolean;
+  /** Turns in a row the socket failed before their first event (other than not-found and a lost line). */
   preEventFailures: number;
   /** Chained turns in a row answered `previous_response_not_found`; at `MAX_NOT_FOUND_IN_A_ROW` the conversation stops chaining. */
   notFoundInARow: number;
@@ -253,7 +274,7 @@ function chainFor(key: string): Chain {
     chains.set(key, chain);
     return chain;
   }
-  chain = { key, socket: undefined, socketIdentity: undefined, last: undefined, busy: false, httpOnly: false, preEventFailures: 0, notFoundInARow: 0, noChain: false, idleTimer: undefined };
+  chain = { key, socket: undefined, socketIdentity: undefined, last: undefined, busy: false, httpOnly: false, pausedUntil: 0, lost: 0, authRefused: 0, told: false, preEventFailures: 0, notFoundInARow: 0, noChain: false, idleTimer: undefined };
   chains.set(key, chain);
   if (chains.size > MAX_CONVERSATIONS) {
     for (const old of chains.values()) {
@@ -268,6 +289,11 @@ function chainFor(key: string): Chain {
 function dropChain(chain: Chain): void {
   closeChainSocket(chain);
   chains.delete(chain.key);
+}
+
+/** The line was lost: this conversation goes over HTTP for a while. */
+function pauseChain(chain: Chain): void {
+  chain.pausedUntil = Date.now() + Math.min(LOST_LINE_PAUSE_MS * 2 ** chain.lost++, LOST_LINE_PAUSE_MAX_MS);
 }
 
 function closeChainSocket(chain: Chain): void {
@@ -289,8 +315,8 @@ export function closeResponsesWebSockets(): void {
 }
 
 /** Test-only: what the module holds for a conversation key's socket (`undefined` when none). */
-export function responsesSocketStateForTest(): Array<{ key: string; open: boolean; chained: boolean; httpOnly: boolean; noChain: boolean }> {
-  return [...chains.values()].map((c) => ({ key: c.key, open: c.socket !== undefined && !c.socket.closed, chained: c.last !== undefined, httpOnly: c.httpOnly, noChain: c.noChain }));
+export function responsesSocketStateForTest(): Array<{ key: string; open: boolean; chained: boolean; httpOnly: boolean; paused: boolean; noChain: boolean }> {
+  return [...chains.values()].map((c) => ({ key: c.key, open: c.socket !== undefined && !c.socket.closed, chained: c.last !== undefined, httpOnly: c.httpOnly, paused: Date.now() < c.pausedUntil, noChain: c.noChain }));
 }
 
 // --- the socket ---------------------------------------------------------------------------------------------
@@ -301,8 +327,26 @@ function abortError(): Error {
   return err;
 }
 
+/** Why a handshake opened no socket: the provider won't, the key isn't taken, or the line was lost on the way. */
+type NotOpened = "refused" | "auth-refused" | "lost";
+
+/** A keyed socket's own refusals: asking again changes nothing. */
+const REFUSED_CODES: ReadonlySet<unknown> = new Set(["refused", "redirect_refused", "host_not_declared", "insecure_url", "unknown_auth", "ambiguous_auth", "credential_header"]);
+
+function whyNotOpened(event: { status?: number; code?: string; message?: string } | undefined): NotOpened {
+  // Bun's socket has the status in its error's words alone: "... failed: Expected 101 status code: 426".
+  const answered = /Expected 101 status code(?:: (\d{3}))?/.exec(typeof event?.message === "string" ? event.message : "");
+  const status = event?.status ?? (answered?.[1] !== undefined ? Number(answered[1]) : undefined);
+  if (status === 401 || status === 403 || event?.code === "no_credential") return "auth-refused";
+  // Busy or down for the moment: that says nothing of the mode.
+  if (status !== undefined && (status === 408 || status === 429 || status >= 500)) return "lost";
+  return status !== undefined || answered !== null || REFUSED_CODES.has(event?.code) ? "refused" : "lost";
+}
+
 class ResponsesSocket {
   closed = false;
+  /** It has answered a turn. */
+  answered = false;
   addresses: string[] | undefined;
   readonly openedAt = Date.now();
   private readonly frames: string[] = [];
@@ -314,12 +358,12 @@ class ResponsesSocket {
   private constructor(private readonly ws: WebSocket | ProviderWebSocketLike) {}
 
   /**
-   * Opens a socket (through `door` when there is one); `undefined` when it did not open within `timeoutMs` (refused,
-   * failed, timed out or aborted).
+   * Opens a socket (through `door` when there is one), or says why it did not open; one not open within `timeoutMs`,
+   * or aborted, is `lost`.
    */
-  static open(url: string, headers: Record<string, string>, timeoutMs: number, signal: AbortSignal | undefined, door?: ProviderSocketDoor): Promise<ResponsesSocket | "auth-refused" | undefined> {
+  static open(url: string, headers: Record<string, string>, timeoutMs: number, signal: AbortSignal | undefined, door?: ProviderSocketDoor): Promise<ResponsesSocket | NotOpened> {
     return new Promise((resolve) => {
-      if (signal?.aborted === true) return resolve(undefined);
+      if (signal?.aborted === true) return resolve("lost");
       let ws: WebSocket | ProviderWebSocketLike;
       try {
         if (door !== undefined) ws = door.open(url, headers);
@@ -329,11 +373,11 @@ class ResponsesSocket {
           ws = new Ctor(url, { headers });
         }
       } catch {
-        return resolve(undefined);
+        return resolve("lost");
       }
       const socket = new ResponsesSocket(ws);
       let settled = false;
-      const settle = (value: ResponsesSocket | "auth-refused" | undefined): void => {
+      const settle = (value: ResponsesSocket | NotOpened): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -341,8 +385,8 @@ class ResponsesSocket {
         if (value !== socket) socket.close();
         resolve(value);
       };
-      const timer = setTimeout(() => settle(undefined), timeoutMs);
-      const onAbort = (): void => settle(undefined);
+      const timer = setTimeout(() => settle("lost"), timeoutMs);
+      const onAbort = (): void => settle("lost");
       signal?.addEventListener("abort", onAbort, { once: true });
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
@@ -350,11 +394,10 @@ class ResponsesSocket {
         (ws as unknown as { unref?: () => void }).unref?.();
         settle(socket);
       };
-      // A handshake refused 401 or 403 (known only through a door) is the token's, not the socket's.
-      ws.onerror = (event?: { status?: number }) => settle(event?.status === 401 || event?.status === 403 ? "auth-refused" : undefined);
+      ws.onerror = (event?: { status?: number; code?: string; message?: string }) => settle(whyNotOpened(event));
       ws.onclose = () => {
         socket.markClosed();
-        settle(undefined);
+        settle("lost");
       };
       ws.onmessage = (event: { data: unknown }) => socket.receive(event.data);
     });
@@ -465,7 +508,7 @@ function parseToolArguments(argumentsJson: string): unknown {
   }
 }
 
-type FirstFrame = { ok: true; frame: string } | { ok: false; reason: "not-found" | "closed" | "silent" | "other" };
+type FirstFrame = { ok: true; frame: string } | { ok: false; reason: "not-found" | "closed" | "silent" | "lost" | "other" };
 
 /** What the last turn sent: the body's own size, and whether it chained (`previous_response_id`). For tests and the measurement. */
 export interface SocketTurnSent {
@@ -540,9 +583,11 @@ export class ResponsesSocketTurn {
       this.chain.last = undefined;
       // A socket that opened but sent no first event in time: one strike, the conversation stays on HTTP.
       if (first.reason === "silent") this.chain.httpOnly = true;
+      const lost = first.reason === "closed" || first.reason === "lost";
+      if (lost && this.req.signal?.aborted !== true && !(Date.now() < this.chain.pausedUntil)) pauseChain(this.chain);
       // A provider or model that does not take the mode answers every turn with an error before any event;
       // twice in a row and the conversation stays on HTTP rather than paying a failed frame each turn.
-      if (this.req.signal?.aborted !== true && ++this.chain.preEventFailures >= MAX_PRE_EVENT_FAILURES) {
+      if (!lost && this.req.signal?.aborted !== true && ++this.chain.preEventFailures >= MAX_PRE_EVENT_FAILURES) {
         this.chain.httpOnly = true;
         closeChainSocket(this.chain);
       }
@@ -550,9 +595,20 @@ export class ResponsesSocketTurn {
       if (this.inFlight) closeChainSocket(this.chain);
       return false;
     }
-    this.chain.preEventFailures = 0;
+    if (this.chain.socket !== undefined) this.chain.socket.answered = true;
+    this.chain.preEventFailures = this.chain.lost = 0;
+    this.chain.told = false;
     this.first = first.frame;
     return true;
+  }
+
+  private began = performance.now();
+  private told = false;
+  /** This turn goes over HTTP after all: said once, whoever finds it first. An interrupted turn goes nowhere. */
+  fellBack(reason: Parameters<typeof logTurnConnection>[3] = "socket_error", start = this.began): void {
+    if (this.told || this.req.signal?.aborted === true) return;
+    this.told = this.chain.told = true;
+    logTurnConnection(this.req.log, this.req.providerId, start, reason, "http", Math.max(1, this.sends));
   }
 
   private async ensureSocket(): Promise<boolean> {
@@ -567,21 +623,21 @@ export class ResponsesSocketTurn {
     if (this.chain.socket !== undefined) return true;
     const start = performance.now();
     const opened = await ResponsesSocket.open(this.socketUrl, handshakeHeaders(this.req.headers), this.limits.connectTimeoutMs, this.req.signal, this.door);
-    // 401 or 403 on the handshake: a stale token, which only the HTTP path renews. THIS turn runs over HTTP; the
-    // conversation is not marked and nothing is counted, so the next turn tries the socket with the token then current.
-    if (opened === "auth-refused") return false;
-    const socket = opened;
-    const aborted = this.req.signal?.aborted === true;
-    if (this.handshakeKey !== undefined && !aborted) noteHandshake(this.handshakeKey, socket !== undefined);
-    if (socket === undefined) {
-      // Refused, failed or timed out before `open` (Bun reports a refused upgrade only as an error before
-      // `open`): HTTP for the rest of this conversation. An abort is not a refusal.
-      if (!aborted) {
+    if (typeof opened === "string") {
+      // An abort says nothing of the line, nor of the provider.
+      if (this.req.signal?.aborted === true) return false;
+      if (opened === "refused") {
+        // HTTP for the rest of this conversation, and it counts for the provider.
         this.chain.httpOnly = true;
-        logTurnConnection(this.req.log, this.req.providerId, start, "socket_open_failed", "http", this.sends + 1);
-      }
+        if (this.handshakeKey !== undefined) noteHandshake(this.handshakeKey, false);
+      } else if (opened === "lost" || ++this.chain.authRefused >= MAX_REFUSED_HANDSHAKES) pauseChain(this.chain);
+      // (A stale token, which only the HTTP path renews: the next turn tries the socket with the token then current.)
+      this.fellBack(opened === "refused" ? "socket_refused" : opened === "lost" ? "socket_open_failed" : "socket_auth_refused", start);
       return false;
     }
+    const socket = opened;
+    this.chain.authRefused = 0;
+    if (this.handshakeKey !== undefined) noteHandshake(this.handshakeKey, true);
     socket.addresses = addresses;
     socket.onBytes = this.req.onBytes;
     this.chain.socket = socket;
@@ -607,7 +663,8 @@ export class ResponsesSocketTurn {
     const attempt = ++this.sends;
     const closed = (): FirstFrame => {
       closeChainSocket(this.chain);
-      if (!this.req.signal?.aborted) logTurnConnection(this.req.log, this.req.providerId, start, "socket_closed", attempt === 1 ? "reconnect" : "http", attempt);
+      if (attempt > 1) this.fellBack("socket_closed", start);
+      else if (!this.req.signal?.aborted) logTurnConnection(this.req.log, this.req.providerId, start, "socket_closed", "reconnect", attempt);
       return { ok: false, reason: "closed" };
     };
     const socket = this.chain.socket;
@@ -621,7 +678,7 @@ export class ResponsesSocketTurn {
       // A refused send (e.g. a frame over the door's limit) did not
       // reach the wire. Opening a second socket cannot make it fit.
       closeChainSocket(this.chain);
-      if (!this.req.signal?.aborted) logTurnConnection(this.req.log, this.req.providerId, start, "socket_send_failed", "http", attempt);
+      this.fellBack("socket_send_failed", start);
       return { ok: false, reason: "other" };
     }
     this.inFlight = true;
@@ -635,8 +692,8 @@ export class ResponsesSocketTurn {
       closeChainSocket(this.chain);
       if (this.req.signal?.aborted) return { ok: false, reason: "other" };
       const changed = watch?.signal.aborted;
-      logTurnConnection(this.req.log, this.req.providerId, start, changed ? "network_changed" : "no_first_event", "http", attempt);
-      return { ok: false, reason: changed ? "other" : "silent" };
+      this.fellBack(changed ? "network_changed" : "no_first_event", start);
+      return { ok: false, reason: changed || socket.answered ? "lost" : "silent" };
     } finally {
       watch?.stop();
     }
@@ -681,11 +738,11 @@ export class ResponsesSocketTurn {
       }
       if (type === "response.completed") this.sawCompleted = true;
       if (type === "error" || type === "response.failed") this.failed = true;
+      const over = this.failed || this.req.terminalEvents.has(type);
+      // Before it is handed on: whoever reads the answer stops at its end, and nothing after this line runs then.
+      if (over) this.inFlight = false;
       yield text;
-      if (this.req.terminalEvents.has(type) || type === "error" || type === "response.failed") {
-        this.inFlight = false;
-        return;
-      }
+      if (over) return;
       if (socket === undefined) return;
       try {
         text = await socket.next(this.req.stallTimeoutMs, this.req.signal, () => new ProviderStallError(`provider stream produced no bytes for ${this.req.stallTimeoutMs}ms`));

@@ -5,7 +5,7 @@
 // connection limit, one response at a time per connection (queued), and a refused upgrade (426).
 //
 // Nothing here can prove the mode against a real account: the fake is written from the documents.
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
 import { foldProviderStream } from "../../stream-assembler.ts";
 import { runWithProviderTransport } from "../../http.ts";
@@ -19,7 +19,7 @@ import { FAST_RETRY, collect, descriptor, testContext } from "./testing.ts";
 
 type Out = { type: "text"; text: string } | { type: "call"; name: string; args: string } | { type: "reasoning"; enc: string };
 /** One generation: its outputs, or a failure the socket reports, or a drop after `response.created`. */
-type Step = { out: Out[]; failOnSocket?: boolean; invalidOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean; failedOnSocket?: string };
+type Step = { out: Out[]; failOnSocket?: boolean; invalidOnSocket?: boolean; dropAfterCreated?: boolean; hold?: boolean; silentOnSocket?: boolean; failedOnSocket?: string; closeOnSocket?: boolean; httpStatus?: number };
 
 interface Recorded {
   transport: "http" | "ws";
@@ -80,7 +80,7 @@ function eventsFor(id: string, outs: Out[]): Array<Record<string, unknown>> {
   return events;
 }
 
-function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgradeTo?: () => string; script: (n: number) => Step }): Fake {
+function startFake(opts: { refuse?: boolean; upgradeStatus?: (n: number) => number | undefined; hangUpgrade?: boolean; redirectUpgradeTo?: () => string; script: (n: number) => Step }): Fake {
   const recorded: Recorded[] = [];
   const sockets = new Set<{ ws: { send(s: string): void; close(): void }; state: ConnState }>();
   let generations = 0;
@@ -100,6 +100,8 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
       if (req.headers.get("upgrade")?.toLowerCase() === "websocket") {
         upgrades++;
         if (opts.refuse === true) return new Response("upgrade required", { status: 426 });
+        const refusal = opts.upgradeStatus?.(upgrades);
+        if (refusal !== undefined) return new Response("no", { status: refusal });
         // A handshake that never completes: the upgrade request is never answered.
         if (opts.hangUpgrade === true) return new Promise<Response>(() => {});
         if (opts.redirectUpgradeTo !== undefined) return new Response(null, { status: 307, headers: { location: opts.redirectUpgradeTo() } });
@@ -114,6 +116,7 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
       const step = nextStep();
       const id = `resp_http_${++responses}`;
       recorded.push({ transport: "http", conn: 0, body, bytes: Buffer.byteLength(text), context: body["input"] as unknown[] });
+      if (step.httpStatus !== undefined) return new Response("{}", { status: step.httpStatus });
       const events = step.failedOnSocket === undefined ? eventsFor(id, step.out) : [eventsFor(id, [])[0]!, { type: "response.failed", response: { id, status: "failed", error: { code: step.failedOnSocket, message: "Busy." } } }];
       const cut = step.dropAfterCreated === true ? 1 : events.length;
       const sse = events
@@ -152,6 +155,7 @@ function startFake(opts: { refuse?: boolean; hangUpgrade?: boolean; redirectUpgr
           const step = nextStep();
           // A socket that took the request and never answers it.
           if (step.silentOnSocket === true) return;
+          if (step.closeOnSocket === true) return ws.close();
           if (step.invalidOnSocket) {
             ws.send(JSON.stringify({ type: "error", status: 400, error: { type: "invalid_request_error", message: "Invalid input" } }));
             return;
@@ -272,6 +276,7 @@ function fake(opts: Parameters<typeof startFake>[0]): Fake {
   return f;
 }
 afterEach(() => {
+  setSystemTime();
   closeResponsesWebSockets();
   for (const f of fakes) f.stop();
   fakes = [];
@@ -521,7 +526,7 @@ describe("Responses WebSocket mode: fallbacks", () => {
     expect(responsesSocketStateForTest().every((s) => s.httpOnly && !s.open)).toBe(true);
   });
 
-  test("a handshake that never completes: the turn goes over HTTP within the connect timeout, and later turns do not try the socket", async () => {
+  test("a handshake that never completes: the turn goes over HTTP within the connect timeout, and the turns right after it do not try the socket", async () => {
     const ws = fake({ hangUpgrade: true, script: toolRound });
     const a = adapterFor(ws, { websocket: { rows: () => ({ api: ws.base }), connectTimeoutMs: 200 } });
     const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
@@ -534,7 +539,7 @@ describe("Responses WebSocket mode: fallbacks", () => {
     await turn(a, history);
     expect(ws.upgrades).toBe(1);
     expect(http(ws)).toHaveLength(3);
-    expect(responsesSocketStateForTest().every((s) => s.httpOnly)).toBe(true);
+    expect(responsesSocketStateForTest().every((s) => s.paused && !s.httpOnly)).toBe(true);
   });
 
   test("the connect timeout defaults to 5 seconds", async () => {
@@ -786,5 +791,210 @@ describe("Responses WebSocket mode: an answer that fails before any of it arrive
     const events = await run(ws);
     expect(events.filter((e) => e.type === "error").map((e) => e.type === "error" && e.error.code)).toEqual(["rate_limit"]);
     expect([wsFrames(ws).length, http(ws).length]).toEqual([1, 0]);
+  });
+});
+
+describe("Responses WebSocket mode: an answer read the way the engine reads it", () => {
+  /** One turn, folded straight from the adapter's stream: reading stops at `done`. */
+  async function folded(adapter: ProviderAdapter, history: ProviderMessageLike[], over: Partial<TurnRequest> = {}): Promise<void> {
+    const f = await foldProviderStream(adapter.streamTurn(request(history, over), testContext()), over.signal !== undefined ? { signal: over.signal } : {});
+    history.push({ role: "assistant", content: (f.content ?? "") as ProviderMessageLike["content"], ...(f.nativeState !== undefined ? { nativeState: { ...f.nativeState, family: "openai", continuationDomain: "openai/o4-mini" } } : {}) });
+    if (f.kind === "tool_use") history.push({ role: "user", content: f.calls.map((c) => ({ type: "tool_result" as const, tool_use_id: c.id, content: "ok" })) });
+  }
+
+  test("a finished answer keeps the connection, and the next step sends only what is new", async () => {
+    const ws = fake({ script: toolRound });
+    const a = adapterFor(ws);
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    for (let i = 0; i < 4; i++) await folded(a, history);
+    const frames = wsFrames(ws);
+    expect([ws.upgrades, ws.closes, http(ws).length]).toEqual([1, 0, 0]);
+    expect(frames.map((f) => f.body["previous_response_id"])).toEqual([undefined, "resp_ws_1", "resp_ws_2", "resp_ws_3"]);
+    expect(frames.slice(1).map((f) => (f.body["input"] as Array<{ type: string }>).map((x) => x.type))).toEqual([["function_call_output"], ["function_call_output"], ["function_call_output"]]);
+  });
+
+  test("an answer that is stopped still closes it, and the next step sends everything on a new one", async () => {
+    const ws = fake({ script: (n) => (n === 1 ? { out: [{ type: "text", text: "partial" }], hold: true } : toolRound(n)) });
+    const a = adapterFor(ws);
+    const history: ProviderMessageLike[] = [{ role: "user", content: "start" }];
+    await folded(a, history);
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 50);
+    await expect(folded(a, history, { signal: stop.signal })).rejects.toMatchObject({ error: { code: "aborted" } });
+    ws.release();
+    await Bun.sleep(20);
+    expect(ws.closes).toBe(1);
+    await folded(a, history);
+    expect(ws.upgrades).toBe(2);
+    expect("previous_response_id" in wsFrames(ws).at(-1)!.body).toBe(false);
+  });
+});
+
+describe("Responses WebSocket mode: a lost network and a provider's refusal", () => {
+  const go = (a: ProviderAdapter, conv: string, logs?: Parameters<ProviderContext["log"]>[0][]) => turn(a, [{ role: "user", content: "start" }], { cacheKey: conv }, "ok", testContext(logs !== undefined ? { logs } : {}));
+  const MINUTE = 60_000;
+
+  test("a handshake lost on the way keeps only its own conversation off the socket, and only for a while", async () => {
+    // Two conversations lose their connection (a server that is busy says as little of the mode as a lost line); the third finds the line back.
+    const ws = fake({ script: toolRound, upgradeStatus: (n) => (n <= 2 ? 503 : undefined) });
+    const a = adapterFor(ws);
+    const at = Date.now();
+    await go(a, "c1");
+    await go(a, "c2");
+    await go(a, "c3");
+    expect([ws.upgrades, http(ws).length, wsFrames(ws).length]).toEqual([3, 2, 1]);
+    // Not at once: the first conversation's next turn doesn't wait for a line that has just failed it.
+    await go(a, "c1");
+    expect([ws.upgrades, http(ws).length]).toEqual([3, 3]);
+    setSystemTime(new Date(at + 2 * MINUTE));
+    await go(a, "c1");
+    expect([ws.upgrades, wsFrames(ws).length]).toEqual([4, 2]);
+  });
+
+  test("a connection that can't be made at all is a lost network too", async () => {
+    const http = fake({ script: toolRound });
+    const real = globalThis.WebSocket;
+    const dead = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data(s) { s.terminate(); } } });
+    let tries = 0;
+    globalThis.WebSocket = class extends real { constructor(url: string, init: never) { super(++tries <= 2 ? `ws://127.0.0.1:${dead.port}/` : url, init); } } as never;
+    try {
+      const a = adapterFor(http);
+      for (const conv of ["c1", "c2", "c3"]) await go(a, conv);
+      expect([tries, http.upgrades, wsFrames(http).length]).toEqual([3, 1, 1]);
+    } finally {
+      globalThis.WebSocket = real;
+      dead.stop(true);
+    }
+  });
+
+  test("the longer it stays lost, the longer it is left alone, up to a quarter of an hour", async () => {
+    const ws = fake({ script: toolRound, upgradeStatus: () => 503 });
+    const a = adapterFor(ws);
+    let at = Date.now();
+    const waits: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      setSystemTime(new Date(at));
+      await go(a, "c1");
+      expect(ws.upgrades).toBe(i + 1);
+      let minutes = 0;
+      while (ws.upgrades === i + 1 && minutes < 30) {
+        setSystemTime(new Date(at + ++minutes * MINUTE + 1));
+        const state = responsesSocketStateForTest().find((s) => s.key.endsWith("c1"))!;
+        if (!state.paused) break;
+      }
+      waits.push(minutes);
+      at += minutes * MINUTE + 1;
+    }
+    expect(waits).toEqual([1, 2, 4, 8, 15, 15, 15]);
+  });
+
+  test("a provider that refuses the mode twice is left alone for an hour, in every conversation", async () => {
+    const ws = fake({ script: toolRound, refuse: true });
+    const a = adapterFor(ws);
+    const at = Date.now();
+    for (const conv of ["c1", "c2", "c3"]) await go(a, conv);
+    expect([ws.upgrades, http(ws).length]).toEqual([2, 3]);
+    setSystemTime(new Date(at + 61 * MINUTE));
+    await go(a, "c4");
+    expect(ws.upgrades).toBe(3);
+  });
+
+  test("a key that is refused on the handshake says nothing of the mode", async () => {
+    const ws = fake({ script: toolRound, upgradeStatus: (n) => (n <= 2 ? 401 : undefined) });
+    const a = adapterFor(ws);
+    for (const conv of ["c1", "c2", "c3"]) await go(a, conv);
+    expect([ws.upgrades, http(ws).length, wsFrames(ws).length]).toEqual([3, 2, 1]);
+  });
+
+  test("a connection that closes under turn after turn is left alone for a while, not for good", async () => {
+    const ws = fake({ script: (n) => (n < 6 && n % 3 !== 2 ? { ...toolRound(n), closeOnSocket: true } : toolRound(n)) });
+    const a = adapterFor(ws);
+    const at = Date.now();
+    await go(a, "c1");
+    setSystemTime(new Date(at + 2 * MINUTE));
+    await go(a, "c1");
+    expect(http(ws)).toHaveLength(2);
+    setSystemTime(new Date(at + 10 * MINUTE));
+    await go(a, "c1");
+    expect([http(ws).length, wsFrames(ws).length]).toEqual([2, 5]);
+  });
+});
+
+describe("Responses WebSocket mode: the ordinary request after a socket that came to nothing", () => {
+  const retries = { retry: { ...FAST_RETRY, maxRetries: 2 } };
+  const told = (events: ProviderEvent[]) => events.flatMap((e) => (e.type === "retry" ? [[e.attempt, e.maxRetries]] : []));
+  const ask = (f: Fake) => collect(adapterFor(f, retries).streamTurn(request([{ role: "user", content: "go" }]), testContext()));
+  const hello: Step = { out: [{ type: "text", text: "Hello." }] };
+
+  for (const status of [426, 401, 503]) {
+    test(`a handshake answered ${status} uses up none of its retries`, async () => {
+      const ws = fake({ upgradeStatus: () => status, script: (n) => (n < 2 ? { out: [], httpStatus: 503 } : hello) });
+      const events = await ask(ws);
+      expect([ws.upgrades, http(ws).length, told(events)]).toEqual([1, 3, [[1, 2], [2, 2]]]);
+      expect(events.at(-1)).toMatchObject({ type: "done" });
+    });
+  }
+
+  test("nor does an error in place of the first event", async () => {
+    const ws = fake({ script: (n) => (n === 0 ? { out: [], failOnSocket: true } : n < 3 ? { out: [], httpStatus: 503 } : hello) });
+    const events = await ask(ws);
+    expect([wsFrames(ws).length, http(ws).length, told(events)]).toEqual([1, 3, [[1, 2], [2, 2]]]);
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+  });
+});
+
+describe("Responses WebSocket mode: a fall back to ordinary requests is logged once", () => {
+  type Log = Parameters<ProviderContext["log"]>[0];
+  const said = (logs: Log[]) => logs.filter((e) => e.kind === "provider.request.connection").map((e) => { const d = e.detail as { reason: string; next: string }; return [e.providerId, d.reason, d.next]; });
+  const go = async (a: ProviderAdapter, conv: string, logs: Log[]) => turn(a, [{ role: "user", content: "start" }], { cacheKey: conv }, "ok", testContext({ logs }));
+
+  test("an error in place of the first event", async () => {
+    const logs: Log[] = [];
+    await go(adapterFor(fake({ script: (n) => ({ ...toolRound(n), ...(n === 0 ? { failOnSocket: true } : {}) }) })), "c1", logs);
+    expect(said(logs)).toEqual([["openai", "socket_error", "http"]]);
+  });
+
+  test("an answer that fails before any of it came, and is asked for again", async () => {
+    const logs: Log[] = [];
+    const ws = fake({ script: (n) => (n === 0 ? { out: [], failedOnSocket: "server_is_overloaded" } : toolRound(n)) });
+    await go(adapterFor(ws, { retry: { ...FAST_RETRY, maxRetries: 1 } }), "c1", logs);
+    expect(said(logs)).toEqual([["openai", "socket_error", "http"]]);
+  });
+
+  test("a refused handshake, a refused key and a lost line have reasons of their own", async () => {
+    for (const [status, reason] of [[426, "socket_refused"], [401, "socket_auth_refused"], [503, "socket_open_failed"]] as const) {
+      const logs: Log[] = [];
+      await go(adapterFor(fake({ script: toolRound, upgradeStatus: () => status })), `c-${status}`, logs);
+      expect(said(logs)).toEqual([["openai", reason, "http"]]);
+    }
+  });
+
+  test("a socket that is skipped: once for a conversation that had none of it, not at every step", async () => {
+    const logs: Log[] = [], ws = fake({ script: toolRound, refuse: true }), a = adapterFor(ws);
+    await go(a, "c1", []);
+    await go(a, "c2", []);
+    for (let i = 0; i < 3; i++) await go(a, "c3", logs);
+    expect(said(logs)).toEqual([["openai", "socket_skipped", "http"]]);
+    // The conversation whose own handshake was refused has said so.
+    const own: Log[] = [];
+    await go(a, "c1", own);
+    expect(said(own)).toEqual([]);
+  });
+
+  test("a second request while the first is on the socket", async () => {
+    const logs: Log[] = [], ws = fake({ script: (n) => (n === 0 ? { ...toolRound(n), hold: true } : toolRound(n)) }), a = adapterFor(ws);
+    const first = go(a, "c1", []);
+    await Bun.sleep(50);
+    await go(a, "c1", logs);
+    ws.release();
+    await first;
+    expect(said(logs)).toEqual([["openai", "socket_busy", "http"]]);
+  });
+
+  test("a provider without the mode, and a turn that stays on the socket, say nothing", async () => {
+    const logs: Log[] = [], ws = fake({ script: toolRound });
+    await go(adapterFor(ws, { websocket: { rows: () => undefined } }), "c1", logs);
+    await go(adapterFor(ws), "c2", logs);
+    expect(said(logs)).toEqual([]);
   });
 });
