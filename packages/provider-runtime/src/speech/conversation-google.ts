@@ -37,7 +37,7 @@ export const google: DriverMaker = (m, address, req, told): Driver => {
     };
     const i = of(u.input_tokens_by_modality), c = of(u.cached_tokens_by_modality), o = of(u.output_tokens_by_modality);
     const thought = typeof u.total_thought_tokens === "number" ? u.total_thought_tokens : 0;
-    told.paid((Math.max(0, i.audio - c.audio) * price.audioIn + c.audio * price.audioCached + o.audio * price.audioOut + Math.max(0, i.text - c.text) * price.textIn + c.text * (price.textCached ?? price.textIn) + (o.text + thought) * price.textOut) / 1e6);
+    told.paid((Math.max(0, i.audio - c.audio) * price.audioIn + c.audio * (price.audioCached ?? price.audioIn) + o.audio * price.audioOut + Math.max(0, i.text - c.text) * price.textIn + c.text * (price.textCached ?? price.textIn) + (o.text + thought) * price.textOut) / 1e6);
   };
 
   const read = (e: Event): void => {

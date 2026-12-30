@@ -14,7 +14,8 @@ export interface ConversationVoice {
 /** US dollars per million tokens, for a model whose provider bills those: what an hour comes to depends on who speaks how much. */
 export interface ConversationTokenPrice {
   audioIn: number;
-  audioCached: number;
+  /** As `textCached`. */
+  audioCached?: number;
   audioOut: number;
   textIn: number;
   /** Absent: not stated, and what was said before is counted at the full price, so that a cost is never too low. */
@@ -54,6 +55,8 @@ export interface ConversationModelDescriptor {
   maxSeconds?: number;
   /** Whether it says how much of each answer was heard. */
   receipts: boolean;
+  /** All it can be given is the one answer to each work it asked for: nothing the agent says by itself, and nothing to know. */
+  onlyAsked?: true;
   /** The languages it speaks, where it lists them; the person may speak others. */
   languages?: readonly string[];
   /** Absent: the provider picks one itself. */
@@ -115,6 +118,19 @@ const AZURE = {
   sources: ["https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/realtime-2", "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/realtime-audio", "https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/a-new-chapter-for-realtime-ai-reasoning-translation-and-real-time-transcription/4517124"],
   $comment: "OpenAI's model under the name the account gave it. Billed by tokens, at the price for global deployments. The person's words are written down by another model of the account (`transcriber`), billed beside it and not counted here. GPT Live wasn't found among Azure's models.",
 } as const satisfies Partial<ConversationModelDescriptor>;
+
+// The Realtime protocol's older shape.
+const QWEN = {
+  provider: "alibaba", endpoint: "https://dashscope-intl.aliyuncs.com", authKinds: ["api-key"], words: "itself", settings: ["instructions"], onlyAsked: true, price: [], maxSeconds: 7_200, receipts: false, built: true, readOn: SEARCHED,
+  defaultVoice: "Tina", voices: voices("Tina=Tina"), otherVoices: "its other voices, by name",
+} as const satisfies Partial<ConversationModelDescriptor>;
+const QWEN_PAGES = ["https://docs.qwencloud.com/api-reference/real-time-multimodal/client-events", "https://docs.qwencloud.com/api-reference/real-time-multimodal/server-events", "https://help.aliyun.com/en/model-studio/omni-realtime-websocket-access", "https://help.aliyun.com/en/model-studio/realtime"];
+const QWEN_NOTE = "At Alibaba Cloud's address in Singapore. The only thing it can be given in a conversation is a tool's result. The person's words are written down by qwen3-asr-flash-realtime; whether that is billed beside it isn't said.";
+const STEP = {
+  provider: "stepfun-intl", endpoint: "https://api.stepfun.ai", authKinds: ["api-key"], words: "itself", settings: ["instructions"], price: [], receipts: false, built: false, readOn: SEARCHED, voices: [],
+} as const satisfies Partial<ConversationModelDescriptor>;
+const STEP_PAGES = ["https://platform.stepfun.ai/docs/en/api-reference/realtime/chat", "https://platform.stepfun.ai/docs/en/guides/pricing/details"];
+const STEP_NOTE = "It speaks the Realtime protocol's older shape, but how it says that it wants a tool called wasn't found: its pages couldn't be opened, and without that no work can be handed over.";
 
 export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
   {
@@ -208,6 +224,43 @@ export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
     price: [{ usd: 1.2, per: "hour" }], maxSeconds: 3_600, receipts: false, built: false, readOn: SEARCHED, voices: [],
     sources: ["https://dev.meta.ai/docs/muse-realtime-voice", "https://dev.meta.ai/docs/pricing-rate-limits"],
     $comment: "It takes its key in the first message, not in a header, so the key can't stay with a host that puts it there.",
+  },
+  {
+    ...QWEN, id: "alibaba/qwen3.8-omni-flash-realtime", upstreamId: "qwen3.8-omni-flash-realtime", displayName: "Qwen3.8 Omni Flash Realtime", tokens: { audioIn: 0.93, audioOut: 1.87, textIn: 0.23, textOut: 0.7 },
+    sources: ["https://help.aliyun.com/en/model-studio/qwen3-8-omni-flash-realtime", "https://docs.qwencloud.com/developer-guides/getting-started/model-prices", ...QWEN_PAGES], $comment: QWEN_NOTE,
+  },
+  {
+    ...QWEN, id: "alibaba/qwen3.5-omni-flash-realtime", upstreamId: "qwen3.5-omni-flash-realtime", displayName: "Qwen3.5 Omni Flash Realtime",
+    sources: ["https://www.alibabacloud.com/help/en/model-studio/qwen3-5-omni-flash-realtime", ...QWEN_PAGES], $comment: `${QWEN_NOTE} Billed by tokens: a million of sound in 4.5 USD, of sound out 17.7; the price of words in wasn't found, so what a conversation costs isn't reckoned here.`,
+  },
+  {
+    ...QWEN, id: "alibaba/qwen3.5-omni-plus-realtime", upstreamId: "qwen3.5-omni-plus-realtime", displayName: "Qwen3.5 Omni Plus Realtime",
+    sources: ["https://docs.qwencloud.com/models/qwen3-5-omni-plus-realtime", ...QWEN_PAGES], $comment: `${QWEN_NOTE} Billed by tokens: a million of sound in 16.5 USD, of sound out 62; the price of words in wasn't found, so what a conversation costs isn't reckoned here.`,
+  },
+  {
+    ...QWEN, id: "alibaba/qwen-audio-3.1-realtime-plus", upstreamId: "qwen-audio-3.1-realtime-plus", displayName: "Qwen Audio 3.1 Realtime Plus", built: false, defaultVoice: "longanqian_v3.1", voices: voices("longanqian_v3.1=longanqian_v3.1"),
+    sources: ["https://www.alibabacloud.com/help/en/model-studio/qwen-audio-3-1-realtime-plus", "https://help.aliyun.com/en/model-studio/qwen-audio-realtime-user-guides"],
+    $comment: "How a tool's result goes back to it wasn't found, and its address in Singapore is a workspace's own. Billed by tokens: a million of words in 0.8 USD, of sound in 6.4, of words out 6.4, of sound out 24.",
+  },
+  {
+    // 0.125 USD a minute.
+    ...STEP, id: "stepfun-intl/stepaudio-3-realtime", upstreamId: "stepaudio-3-realtime", displayName: "StepAudio 3 Realtime", price: [{ usd: 7.5, per: "hour" }], sources: ["https://platform.stepfun.ai/docs/en/guides/models/stepaudio-3-realtime", ...STEP_PAGES], $comment: STEP_NOTE,
+  },
+  {
+    ...STEP, id: "stepfun-intl/stepaudio-2.5-realtime", upstreamId: "stepaudio-2.5-realtime", displayName: "StepAudio 2.5 Realtime", sources: ["https://platform.stepfun.ai/docs/en/guides/models/stepaudio-2.5-realtime", ...STEP_PAGES], $comment: `${STEP_NOTE} Billed by tokens: a million in 1.5 USD, 0.3 of what was said before, 10 out.`,
+  },
+  {
+    id: "zhipu/glm-realtime-flash", provider: "zhipu", upstreamId: "glm-realtime-flash", displayName: "GLM Realtime Flash", endpoint: "https://open.bigmodel.cn", authKinds: ["api-key"], words: "itself", settings: ["instructions"], price: [], receipts: false, built: false, readOn: SEARCHED, voices: [],
+    sources: ["https://docs.bigmodel.cn/cn/guide/models/sound-and-video/glm-realtime"], $comment: "Its messages are documented; its socket's address, its key's place and its sound's rate weren't found, since the page couldn't be opened. Billed in yuan: 0.18 a minute of sound, 0.3 for its larger sister GLM Realtime Air.",
+  },
+  {
+    id: "qianfan/qianfan-realtime-flex-v1", provider: "qianfan", upstreamId: "qianfan-realtime-flex-v1", displayName: "Baidu Qianfan Realtime Flex", endpoint: "https://aip.baidubce.com", authKinds: ["api-key"], words: "itself", settings: ["instructions"], price: [], receipts: false, built: false, readOn: SEARCHED, voices: [],
+    sources: ["https://cloud.baidu.com/doc/SPEECH/s/Wmtlcgi7c", "https://cloud.baidu.com/doc/SPEECH/s/nmcytnwei"], $comment: "It takes tools; its key's place, its sound's rate and the messages its sound comes in weren't found, since the page couldn't be opened, and neither was its price. Its older sisters are audio-realtime and audio-mini-realtime, each for a near and a far microphone.",
+  },
+  {
+    id: "volcengine/doubao-seed-realtime-1.0", provider: "volcengine", upstreamId: "doubao-seed-realtime-1.0", displayName: "Doubao Seed Realtime 1.0", endpoint: "https://openspeech.bytedance.com", authKinds: ["api-key"], words: "itself", settings: ["instructions"], price: [], receipts: false, built: false, readOn: SEARCHED, voices: [],
+    sources: ["https://docs.volcengine.com/docs/doubao-voice/seedrealtime?lang=zh", "https://docs.volcengine.com/docs/doubao-voice/end-to-end-real-time-voice-full-duplex-version?lang=zh"],
+    $comment: "Its pages show a tool's result in two shapes, and which one it takes couldn't be settled without opening them. Its price wasn't found. A request names it by the version 1.3.0.0, and its key is one of Doubao's speech service, not of Ark.",
   },
 ];
 

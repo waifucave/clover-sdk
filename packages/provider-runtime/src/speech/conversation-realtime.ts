@@ -1,4 +1,4 @@
-// The OpenAI Realtime protocol (`/v1/realtime`), which xAI, Fish Audio, Azure and Inworld speak as well: a model that talks by itself. JSON messages both ways, sound in base64.
+// The OpenAI Realtime protocol (`/v1/realtime`), which xAI, Fish Audio, Azure, Inworld and Alibaba speak as well: a model that talks by itself. JSON messages both ways, sound in base64.
 //
 // It is given one tool, `ask_agent`, and nothing else: what the agent may do stays with the agent. The work asked for may take minutes, and none of them waits that
 // long for a tool's result (Fish Audio 120 seconds), so the call is answered at once with "it is being worked on", unless the answer is there within a moment, and
@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { speechPriceAt, SPEECH_MODELS, type ConversationModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ConversationAnswer } from "./conversation.ts";
 import { bearer, CONVERSATION_RATE, isText, Unreadable, word, ws, type Driver, type DriverMaker } from "./conversation-driver.ts";
+import { resampler } from "./line.ts";
 import { ProviderRequestError } from "../http.ts";
 
 /** An answer that is there this soon is the tool's result itself. */
@@ -38,6 +39,12 @@ interface Kind {
   truncates: boolean;
   /** After a tool's result it goes on by itself. */
   goesOn: boolean;
+  /** The person's sound at 16 kHz. */
+  at16?: true;
+  /** It wants to speak first: its settings go out after its greeting. */
+  waits?: true;
+  /** It has no word for stopping an answer: the rest of it isn't played. */
+  cantCancel?: true;
   /** What comes after the address; `/v1/realtime?model=` when absent. */
   path?(name: string): string;
   /** The key's header; a bearer when absent. */
@@ -67,6 +74,15 @@ const KINDS: Record<string, Kind> = {
         input: { format: PCM, turn_detection: { type: "server_vad" }, ...(req.transcriber !== undefined ? { transcription: { model: req.transcriber } } : {}) },
         output: { format: PCM, ...(req.voice !== undefined ? { voice: req.voice } : {}) },
       },
+    }),
+  },
+  // The older shape. Its only item is a tool's result (`onlyAsked`), so a call waits for the agent's whole answer.
+  alibaba: {
+    aside: "system", truncates: false, goesOn: false, at16: true, waits: true, cantCancel: true, path: (name) => `/api-ws/v1/realtime?model=${encodeURIComponent(name)}`,
+    session: (m, req) => ({
+      modalities: ["text", "audio"], voice: req.voice ?? m.defaultVoice, input_audio_format: "pcm", output_audio_format: "pcm", input_audio_transcription: { model: "qwen3-asr-flash-realtime" },
+      turn_detection: { type: m.upstreamId.startsWith("qwen3.5") ? "semantic_vad" : "server_vad" }, tools: [{ type: "function", function: { name: ASK_AGENT.name, description: ASK_AGENT.description, parameters: ASK_AGENT.parameters } }],
+      ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
     }),
   },
   // `key` in its address names the session, and is no secret. Which language model thinks is left to it.
@@ -132,6 +148,8 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
   let playing: { item: string; from: number; ms: number } | undefined, playedBy = 0;
   const cutItems = new Set<string>();
   const delay = Math.max(0, req.playbackDelayMs ?? 0);
+  /** The rest of what it says now isn't played. */
+  let muted = false;
   let answering = false, asked = false, wanted = false, personSpeaks = false;
   let later: ReturnType<typeof setTimeout> | undefined;
 
@@ -160,7 +178,7 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
   };
 
   const sound = (e: Event): void => {
-    if (!isText(e.delta) || cutItems.has(String(e.item_id))) return;
+    if (muted || !isText(e.delta) || cutItems.has(String(e.item_id))) return;
     const samples = new Uint8Array(Buffer.from(e.delta, "base64")), now = Date.now(), item = String(e.item_id);
     if (playing?.item !== item) playing = { item, from: Math.max(now, playedBy), ms: 0 };
     playing.ms += samples.length / MS;
@@ -189,7 +207,7 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
       },
     };
     calls.set(id, call);
-    const timer = setTimeout(() => call.result(WORKING), AT_ONCE_MS);
+    const timer = m.onlyAsked === true ? undefined : setTimeout(() => call.result(WORKING), AT_ONCE_MS);
     const before = since;
     since = [];
     told.ask({ id, text: request, since: before });
@@ -199,9 +217,10 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
     const t = m.tokens, u = r.usage as Event | undefined;
     if (t === undefined || u === undefined) return;
     const n = (v: unknown): number => (typeof v === "number" ? v : 0);
-    const i = (u.input_token_details ?? {}) as Event, o = (u.output_token_details ?? {}) as Event, c = (i.cached_tokens_details ?? {}) as Event;
+    // Alibaba writes both with one more s.
+    const i = (u.input_token_details ?? u.input_tokens_details ?? {}) as Event, o = (u.output_token_details ?? u.output_tokens_details ?? {}) as Event, c = (i.cached_tokens_details ?? {}) as Event;
     const [audioCached, textCached] = [n(c.audio_tokens), n(c.text_tokens)];
-    told.paid(((n(i.audio_tokens) - audioCached) * t.audioIn + audioCached * t.audioCached + n(o.audio_tokens) * t.audioOut
+    told.paid(((n(i.audio_tokens) - audioCached) * t.audioIn + audioCached * (t.audioCached ?? t.audioIn) + n(o.audio_tokens) * t.audioOut
       + (n(i.text_tokens) - textCached) * t.textIn + textCached * (t.textCached ?? t.textIn) + n(o.text_tokens) * t.textOut) / 1e6);
   };
   /** Writing the person's words down is billed beside it. */
@@ -223,7 +242,7 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
 
   const read = (e: Event): void => {
     switch (e.type) {
-      case "session.created": return started(e);
+      case "session.created": if (kind.waits === true) told.now(first); return started(e);
       case "session.updated": started(e); return told.ready();
       case "input_audio_buffer.speech_started":
         personSpeaks = true;
@@ -254,15 +273,15 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
         // Whatever it was given before is before its eyes in this one.
         wanted = false;
         return;
-      case "response.output_audio.delta": return sound(e);
-      case "response.output_audio_transcript.delta": {
+      case "response.output_audio.delta": case "response.audio.delta": return sound(e);
+      case "response.output_audio_transcript.delta": case "response.audio_transcript.delta": {
         const id = String(e.item_id);
         if (!isText(e.delta) || cutItems.has(id)) return;
         if (voice.turn !== id) { settleVoice(voice.text, false); voice.turn = id; }
         voice.text += e.delta;
         return told.words({ who: "voice", turn: id, text: voice.text, settled: false });
       }
-      case "response.output_audio_transcript.done":
+      case "response.output_audio_transcript.done": case "response.audio_transcript.done":
         if (voice.turn !== String(e.item_id)) return;
         if (isText(e.transcript)) voice.text = e.transcript;
         clearTimeout(played);
@@ -271,7 +290,7 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
       case "response.function_call_arguments.done": return handOver(e);
       case "response.done": {
         const r = (e.response ?? {}) as Event;
-        answering = asked = false;
+        answering = asked = muted = false;
         bill(r);
         if (r.status === "failed") told.trouble(word(r.status_details?.error?.code ?? "response_failed"));
         return speakSoon();
@@ -290,10 +309,15 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
 
   for (const h of req.history ?? []) if (h.text.trim() !== "") message(h.who === "person" ? "user" : "assistant", h.text);
 
+  const first = JSON.stringify({ type: "session.update", event_id: "start", session: kind.session(m, req) });
+  const to16 = resampler(CONVERSATION_RATE, 16_000);
   return {
     url: `${ws(address)}${kind.path?.(req.deployment ?? m.upstreamId) ?? `/v1/realtime?model=${encodeURIComponent(m.upstreamId)}`}`, headers: req.apiKey !== undefined && kind.key !== undefined ? kind.key(req.apiKey) : bearer(req.apiKey), bytes: false,
-    first: JSON.stringify({ type: "session.update", event_id: "start", session: kind.session(m, req) }),
-    sound: (s) => JSON.stringify({ type: "input_audio_buffer.append", audio: Buffer.from(s.buffer, s.byteOffset, s.byteLength).toString("base64") }),
+    ...(kind.waits === true ? {} : { first }),
+    sound(given) {
+      const s = kind.at16 === true ? to16(given) : given;
+      return JSON.stringify({ type: "input_audio_buffer.append", audio: Buffer.from(s.buffer, s.byteOffset, s.byteLength).toString("base64") });
+    },
     frame(f) {
       let e: Event;
       try { e = JSON.parse(typeof f === "string" ? f : new TextDecoder().decode(f)) as Event; } catch { throw new Unreadable(); }
@@ -302,6 +326,7 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
     answer(ask): ConversationAnswer {
       const call = ask === undefined ? undefined : calls.get(ask);
       if (ask !== undefined && call === undefined) throw new ProviderRequestError({ code: "capability", message: `no work was asked for as "${ask}"`, retryable: false });
+      if (call === undefined && m.onlyAsked === true) throw new ProviderRequestError({ code: "capability", message: `${m.displayName} can only be given an answer to what it asked for`, retryable: false });
       let text = "", over = false;
       const go = (all: boolean): void => {
         // While the call still waits for its result, only a whole answer will do for it.
@@ -313,6 +338,7 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
         const part = text.slice(0, at).trim();
         text = text.slice(at);
         if (part === "") return;
+        if (m.onlyAsked === true) return told.trouble("it takes one answer to each ask");
         message(kind.aside, retell(part, call?.request));
         want();
       };
@@ -324,10 +350,11 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
         drop() { over = true; call?.result("It was called off."); },
       };
     },
-    note: (text) => message(kind.aside, `${ASIDE}For you to know, and not to say unless it matters: ${text}`),
+    ...(m.onlyAsked === true ? {} : { note: (text: string) => message(kind.aside, `${ASIDE}For you to know, and not to say unless it matters: ${text}`) }),
     hush() {
       wanted = false;
-      if (answering) send("response.cancel");
+      if (answering && kind.cantCancel === true) muted = true;
+      else if (answering) send("response.cancel");
       cutOff();
     },
     closed: ({ code }) => (expires !== undefined && Date.now() > expires - 5_000 ? { why: "time" } : code === 4002 ? { why: "cut", code: "the key's spending limit is reached" } : code === 1012 ? { why: "cut", code: "its service restarts" } : undefined),

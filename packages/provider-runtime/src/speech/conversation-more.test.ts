@@ -258,6 +258,79 @@ describe("Google's Live API on Google Cloud", () => {
   });
 });
 
+describe("Alibaba's Qwen Omni, in the Realtime protocol's older shape", () => {
+  const live = async (model: string, more: Partial<ConversationRequest> = {}) => {
+    const p = provider({ type: "session.created", session: {} }, (m, say) => { if (m.type === "session.update") say({ type: "session.updated", session: {} }); });
+    const { h, handlers } = host();
+    const c = openConversation({ model: `alibaba/${model}`, baseUrl: p.url, apiKey: KEY, ...handlers, ...more });
+    await c.ready;
+    return { p, h, c, of: (type: string) => p.got.filter((m) => m.type === type) };
+  };
+
+  test("it is set up after its greeting, with its tool in its own shape and the sound at 16 kHz", async () => {
+    const { p } = await live("qwen3.8-omni-flash-realtime", { instructions: "Be brief." });
+    expect([p.path, p.headers["authorization"]]).toEqual(["/api-ws/v1/realtime?model=qwen3.8-omni-flash-realtime", `Bearer ${KEY}`]);
+    expect(p.got).toHaveLength(1);
+    expect(p.got[0]!.session).toMatchObject({ voice: "Tina", input_audio_format: "pcm", output_audio_format: "pcm", instructions: "Be brief.", turn_detection: { type: "server_vad" }, tools: [{ type: "function", function: { name: "ask_agent" } }] });
+    const from = Date.now();
+    await until(() => p.sound.length >= 8);
+    const sent = p.sound.reduce((n, m) => n + Buffer.from((m as Message).audio, "base64").length, 0);
+    // 32 bytes a millisecond, not the 48 the host gives.
+    expect(sent / 32).toBeLessThan(Date.now() - from + 600);
+  });
+
+  test("its call waits for the agent's whole answer, however long, and then it is asked to speak", async () => {
+    const { p, h, c, of } = await live("qwen3.5-omni-plus-realtime");
+    p.say({ type: "conversation.item.input_audio_transcription.completed", item_id: "i1", transcript: "Look it up." });
+    p.say({ type: "response.created", response: {} });
+    p.say({ type: "response.function_call_arguments.done", call_id: "c1", name: "ask_agent", arguments: "{\"request\":\"Look it up.\"}" });
+    p.say({ type: "response.done", response: { status: "completed" } });
+    await until(() => h.asks.length === 1);
+    expect(h.asks[0]!.since).toEqual([{ who: "person", text: "Look it up." }]);
+    const a = c.answer("c1");
+    a.say("It is\n\n");
+    a.flush();
+    await Bun.sleep(1_700);
+    expect(of("conversation.item.create")).toEqual([]);
+    a.say("blue.");
+    a.end();
+    await until(() => of("response.create").length === 1);
+    expect(of("conversation.item.create").map((m) => m.item)).toEqual([{ type: "function_call_output", call_id: "c1", output: "It is\n\nblue." }]);
+  });
+
+  test("nothing else can be given to it: what the agent says by itself, a note and a history are refused, not lost", async () => {
+    const { c } = await live("qwen3.8-omni-flash-realtime");
+    expect(() => c.answer()).toThrow("only be given an answer to what it asked for");
+    expect(() => c.note("x")).toThrow();
+    const { handlers } = host();
+    expect(() => openConversation({ model: "alibaba/qwen3.8-omni-flash-realtime", apiKey: KEY, history: HISTORY, ...handlers })).toThrow("it takes no history");
+  });
+
+  test("its sound and words by their older names; hushed, the rest isn't played and nothing is sent; its tokens are counted", async () => {
+    const { p, h, c, of } = await live("qwen3.8-omni-flash-realtime");
+    p.say({ type: "response.created", response: {} });
+    p.say({ type: "response.audio_transcript.delta", item_id: "v1", delta: "It is " });
+    p.say({ type: "response.audio.delta", item_id: "v1", delta: b64(400) });
+    await until(() => h.audio === 400 * 48);
+    c.hush();
+    expect([h.stops, h.words.at(-1)]).toEqual([1, { who: "voice", turn: "v1", text: "It is ", settled: true, cut: true }]);
+    p.say({ type: "response.audio.delta", item_id: "v1", delta: b64(100) });
+    p.say({ type: "response.done", response: { status: "completed", usage: { input_tokens_details: { text_tokens: 1_000_000, audio_tokens: 1_000_000 }, output_tokens_details: { text_tokens: 1_000_000, audio_tokens: 1_000_000 } } } });
+    await until(() => c.spent().costUsd! > 0);
+    expect(c.spent().costUsd).toBeCloseTo(3.73, 6);
+    // Hushed before a sound of it came.
+    p.say({ type: "response.created", response: {} });
+    await Bun.sleep(30);
+    c.hush();
+    p.say({ type: "response.audio.delta", item_id: "v2", delta: b64(100) });
+    p.say({ type: "response.done", response: { status: "completed" } });
+    p.say({ type: "response.created", response: {} });
+    p.say({ type: "response.audio.delta", item_id: "v3", delta: b64(20) });
+    await until(() => h.audio > 400 * 48);
+    expect([h.audio, of("response.cancel"), of("conversation.item.truncate")]).toEqual([420 * 48, [], []]);
+  });
+});
+
 describe("the Realtime protocol at Azure and Inworld", () => {
   const live = async (model: string, more: Partial<ConversationRequest> = {}) => {
     const p = provider({ type: "session.created", session: {} }, (m, say) => { if (m.type === "session.update") say({ type: "session.updated", session: {} }); });
@@ -309,5 +382,5 @@ describe("the Realtime protocol at Azure and Inworld", () => {
 
 test("listed and not spoken with: the makers whose way in doesn't fit a host's keyed socket, and a model another has replaced", () => {
   const { handlers } = host();
-  for (const model of ["bedrock/amazon.nova-2-5-sonic", "meta/muse-realtime-voice-1.0", "google/gemini-4-live"]) expect(() => openConversation({ model, apiKey: KEY, ...handlers })).toThrow("isn't spoken with here");
+  for (const model of ["alibaba/qwen-audio-3.1-realtime-plus", "stepfun-intl/stepaudio-3-realtime", "zhipu/glm-realtime-flash", "qianfan/qianfan-realtime-flex-v1", "volcengine/doubao-seed-realtime-1.0", "bedrock/amazon.nova-2-5-sonic", "meta/muse-realtime-voice-1.0", "google/gemini-4-live"]) expect(() => openConversation({ model, apiKey: KEY, ...handlers })).toThrow("isn't spoken with here");
 });
