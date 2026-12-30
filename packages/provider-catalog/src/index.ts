@@ -154,3 +154,6 @@ export type { ConversationModelDescriptor, ConversationSetting, ConversationToke
 // Image generation (2026-12-29), a list of its own likewise.
 export { IMAGE_MODELS, IMAGE_ONLY_PROVIDERS, imageModelEnded, imageModelsOf, imagePriceAt } from "./image.ts";
 export type { ImageAreaPrice, ImageFormat, ImageModelDescriptor, ImagePrice, ImageProtocol, ImageSizes, ImageTokenPrice } from "./image.ts";
+// Decision models (2026-12-29), a list of its own likewise.
+export { DECISION_MODELS, DECISION_ONLY_PROVIDERS, decisionModelEnded, decisionModelsOf, decisionPriceAt } from "./decision.ts";
+export type { DecisionInput, DecisionModelDescriptor, DecisionPrice, DecisionProtocol } from "./decision.ts";
