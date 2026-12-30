@@ -16,8 +16,9 @@ const amount = (v: unknown): number | undefined => (typeof v === "number" && Num
 
 /** `usage.cost` in dollars, on these connections (read 2026-12-30). */
 const DOLLARS: Readonly<Record<string, (usage: Json) => number | undefined>> = {
-  // "What OpenRouter charges for the request, in credits. On a BYOK request this is the OpenRouter fee only." (`is_byok` says which it is;
-  // https://openrouter.ai/docs/guides/administration/usage-accounting). A credit is a US dollar (https://openrouter.ai/docs/faq).
+  // "What OpenRouter charges for the request, in credits. On a BYOK request this is the OpenRouter fee only."
+  // (https://openrouter.ai/docs/client-sdks/python/components/decisionsv1responseusage). `is_byok` says which it is, in chat's usage too
+  // (https://openrouter.ai/docs/client-sdks/typescript/models/chatusage). A credit is a US dollar (https://openrouter.ai/docs/faq).
   openrouter: (u) => (u["is_byok"] === true ? undefined : amount(u["cost"])),
   // "the request's USD cost" (https://docs.requesty.ai/features/cost-tracking). What it is on a key of one's own isn't stated.
   requesty: (u) => amount(u["cost"]),

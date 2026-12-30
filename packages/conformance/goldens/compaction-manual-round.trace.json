@@ -425,7 +425,18 @@
         "iterations": [],
         "speed": "standard"
       },
-      "permission_denials": []
+      "permission_denials": [],
+      "modelUsage": {
+        "winter-test/echo": {
+          "inputTokens": "<inputTokens>",
+          "outputTokens": "<outputTokens>",
+          "cacheReadInputTokens": "<cacheReadInputTokens>",
+          "cacheCreationInputTokens": "<cacheCreationInputTokens>",
+          "webSearchRequests": 0,
+          "costUSD": 0,
+          "canonicalModel": "winter-test/echo"
+        }
+      }
     }
   }
 ]

@@ -81,6 +81,9 @@ describe("what each protocol is asked, and what comes of it", () => {
     const p = provider(one({ noul: 0.9 }, { usage: { input_tokens: 10, cost: 0.5 } }), one({ noul: 0.9 }), one({ noul: 0.9 }, { usage: { input_tokens: 300_000 } }));
     expect((await ask("openrouter/typesafe/jev-1.16", p.url)).costUsd).toBe(0.5);
     expect("costUsd" in (await ask("openrouter/typesafe/jev-1.16", p.url))).toBe(false);
+    // On a key of one's own the figure is the gateway's fee alone.
+    const own = provider(one({ noul: 0.9 }, { usage: { input_tokens: 10, cost: 0.0001, is_byok: true } }));
+    expect((await ask("openrouter/typesafe/jev-1.16", own.url)).costUsd).not.toBe(0.0001);
     const long = provider({ answers: [{ type: "predicate", probability: 0.9 }], usage: { input_tokens: 300_000 } });
     expect("costUsd" in (await ask("openai/gpt-6-luna", long.url))).toBe(false);
   });

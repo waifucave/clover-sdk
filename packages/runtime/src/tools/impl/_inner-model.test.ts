@@ -65,6 +65,13 @@ describe("runInnerModel -- the single-shot shape (WebFetch's digest)", () => {
     expect(runtime.accounted).toEqual([{ key: "prova/session-model", usage: USAGE }]);
   });
 
+  test("what the provider says an inner generation cost goes to the ledger with its usage, on the inner model", async () => {
+    const provider = recordingProvider([{ kind: "text", text: "a digest", usage: { ...USAGE, reportedCostUsd: 0.02 } }]);
+    const runtime = runtimeOver(provider);
+    await runInnerModel(CTX, { prompt: "read this" }, runtime);
+    expect(runtime.accounted.map((a) => a.usage.reportedCostUsd)).toEqual([0.02]);
+  });
+
   test("a system prompt rides the request; a provider that reports no usage accounts nothing (never an invented zero)", async () => {
     const provider = recordingProvider([{ kind: "text", text: "ok" }]);
     const runtime = runtimeOver(provider);
