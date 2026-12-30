@@ -183,7 +183,7 @@ export function openConversation(req: ConversationRequest): Conversation {
 
   let isReady = false, over = false, listening = true, finishing = false;
   /** When it was ready; the sound's clock, moved on when time was lost (the computer slept); and how much sound went out on it. */
-  let started = 0, clock = 0, sentMs = 0, counted: number | undefined, last: string | undefined, paid = 0;
+  let started = 0, clock = 0, sentMs = 0, counted: number | undefined, last: string | undefined, paid: number | undefined;
   let held = new Uint8Array(0);
   /** What the agent said before the voice was there: its greeting. */
   let early: Frame[] = [];
@@ -193,10 +193,11 @@ export function openConversation(req: ConversationRequest): Conversation {
   // Whoever doesn't ask isn't told of a failure as an unhandled one: `onEnd` says it.
   ready.catch(() => {});
 
-  const priced = model.tokens !== undefined || model.price.length > 0;
+  // Where a talk has no price by the time, nothing is known of its cost until the provider's count of something has come.
+  const timed = model.price.length > 0;
   const spent = (): { seconds: number; costUsd?: number } => {
     const seconds = counted ?? (started === 0 ? 0 : Math.ceil((Date.now() - started) / 1000));
-    return { seconds, ...(priced ? { costUsd: (seconds / 3600) * (conversationPriceAt(model, new Date()) ?? 0) + paid } : {}) };
+    return { seconds, ...(timed || paid !== undefined ? { costUsd: (seconds / 3600) * (conversationPriceAt(model, new Date()) ?? 0) + (paid ?? 0) } : {}) };
   };
   const end = (why: ConversationEnd["why"], error?: ProviderRequestError, exact = false): void => {
     if (over) return;
@@ -262,7 +263,7 @@ export function openConversation(req: ConversationRequest): Conversation {
     words: (w) => req.onWords?.(w),
     answered: (a) => req.onAnswered?.(a),
     ending: (s) => { if (!over) req.onEnding?.(s); },
-    paid: (usd) => { paid += usd; },
+    paid: (usd) => { paid = (paid ?? 0) + usd; },
     counted: (s) => { counted = Math.max(counted ?? 0, s); },
     trouble(code, fatal) {
       if (fatal === true || !isReady) last = code;

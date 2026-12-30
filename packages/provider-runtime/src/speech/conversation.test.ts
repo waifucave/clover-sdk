@@ -614,6 +614,30 @@ describe("Google's Gemini Live 1", () => {
     c.stop();
   });
 
+  test("no count, or one that counts nothing, gives no cost; several add up, and another connection counts its own", async () => {
+    const count = (audio: number) => ({ event_type: "usage_update", usage: { output_tokens_by_modality: [{ modality: "audio", tokens: audio }] } });
+    const first = await live();
+    first.p.say({ event_type: "usage_update", usage: {} });
+    await Bun.sleep(20);
+    expect("costUsd" in first.c.spent()).toBe(false);
+    first.p.say(count(1_000));
+    first.p.say(count(500));
+    await until(() => (first.c.spent().costUsd ?? 0) > 0.015);
+    expect(first.c.spent().costUsd).toBeCloseTo((1_500 * 12) / 1e6, 12);
+    first.p.close(1000);
+    await until(() => first.h.ends.length === 1);
+    const second = await live();
+    second.p.say(count(100));
+    await until(() => second.c.spent().costUsd !== undefined);
+    expect(first.h.ends[0]!.costUsd).toBeCloseTo((1_500 * 12) / 1e6, 12);
+    expect(second.c.spent().costUsd).toBeCloseTo((100 * 12) / 1e6, 12);
+    second.c.stop();
+    const none = await live();
+    none.c.stop();
+    await until(() => none.h.ends.length === 1);
+    expect("costUsd" in none.h.ends[0]!).toBe(false);
+  });
+
   test("it costs its tokens; a server that is about to restart ends it as its time; the full-duplex model is listed and not spoken with", async () => {
     const { p, c, h } = await live();
     p.say({ event_type: "usage_update", usage: { input_tokens_by_modality: [{ modality: "audio", tokens: 1_000 }, { modality: "text", tokens: 200 }], cached_tokens_by_modality: [{ modality: "audio", tokens: 400 }], output_tokens_by_modality: [{ modality: "audio", tokens: 500 }], total_thought_tokens: 10 } });

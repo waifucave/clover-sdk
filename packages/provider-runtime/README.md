@@ -143,7 +143,7 @@ A model is one of two things, and its row says which (`words`):
   Qwen Omni, Qwen Audio, StepAudio and GLM Realtime are such models. Its one tool is asking your agent: what the agent may do stays with the agent.
 
 What a model can be told is in its row (`settings`); anything else is refused, not dropped. Its price is by the hour (`price`) or by tokens (`tokens`), where an
-hour depends on who speaks how much: `spent()` counts what the provider has billed so far. Where the row holds no price in dollars (Inworld, Google Cloud, Zhipu, StepAudio 2.5), `costUsd` is absent. A row with
+hour depends on who speaks how much: `spent()` counts what the provider has billed so far. Where the row holds no price in dollars (Inworld, Google Cloud, Zhipu, StepAudio 2.5), `costUsd` is absent, and so it is for a price by tokens until the provider's first count. A row with
 `built: false` is listed and not spoken with, and its `$comment` says why: ElevenLabs documents only a browser's way in to its two, Gemini Live Duplex takes no
 answer to work that lasts longer than about 20 seconds, Amazon's Nova Sonic has no socket, and Meta's takes its key in a message.
 Gemini Live, Deepgram and AssemblyAI take no silent text: a `note` goes along with the next thing they are told. A model whose row says
