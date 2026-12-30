@@ -17,7 +17,8 @@ export interface ConversationTokenPrice {
   audioCached: number;
   audioOut: number;
   textIn: number;
-  textCached: number;
+  /** Absent: not stated, and what was said before is counted at the full price, so that a cost is never too low. */
+  textCached?: number;
   textOut: number;
 }
 
@@ -27,19 +28,24 @@ export type ConversationSetting = "instructions" | "history" | "eagerness" | "la
 export interface ConversationModelDescriptor {
   /** `<provider>/<upstream id>`. */
   id: string;
-  /** The provider a person connects: a `providers.json` id, except `fish-audio` and `elevenlabs`, which have no language model and so no row there. */
+  /** The provider a person connects: a `providers.json` id, except those of `CONVERSATION_ONLY_PROVIDERS`. */
   provider: string;
   upstreamId: string;
   displayName: string;
-  endpoint: string;
-  authKinds: readonly "api-key"[];
+  /** Absent: the address is the account's own, and `ownAddress` says what it looks like. */
+  endpoint?: string;
+  ownAddress?: string;
+  /** A person names it themselves where they set it up: that name is what a request says. */
+  deployed?: true;
+  /** `access-token`: a sign-in's short-lived token, not a key. */
+  authKinds: readonly ("api-key" | "access-token")[];
   /**
    * Whose words are heard. `agent`: the host's own agent thinks and writes, and this model hears the person out and speaks what it is given, as it stands.
    * `itself`: this model talks by itself, by its own `instructions`, and hands work to the agent, whose results it retells in its own words.
    */
   words: "agent" | "itself";
   settings: readonly ConversationSetting[];
-  /** By the hour the conversation is open, silence included; the agent's own work is paid beside it. In the order the prices came into force. Empty with `tokens`. */
+  /** By the hour the conversation is open, silence included; the agent's own work is paid beside it. In the order the prices came into force. Empty with `tokens`, and where no price in dollars is stated (`$comment` says how it is billed). */
   price: readonly VoicePrice[];
   tokens?: ConversationTokenPrice;
   /** What each text it is given costs beside its time. */
@@ -63,6 +69,9 @@ export interface ConversationModelDescriptor {
   readOn: string;
   $comment?: string;
 }
+
+/** Providers that hold a conversation and have no language model here. */
+export const CONVERSATION_ONLY_PROVIDERS: readonly string[] = ["fish-audio", "elevenlabs", "inworld", "deepgram", "assemblyai"];
 
 const READ = "2026-12-23";
 // Read that day from the maker's published SDK and from its pages as a web search quoted them, not from the pages opened themselves.
@@ -98,6 +107,13 @@ const ELEVEN = {
   price: [{ usd: 4.8, per: "hour" }], voices: [], otherVoices: "any voice of the account's library",
   sources: ["https://elevenlabs.io/docs/overview/models", "https://elevenlabs.io/docs/eleven-agents/guides/openai-realtime-compatibility", "https://elevenlabs.io/pricing/api"],
   $comment: "It speaks the Realtime protocol, but only its browser way in, by a short-lived secret, is documented: its guide says connecting from a server isn't published yet, and that the models reach accounts gradually. Tokens are billed beside the hour.",
+} as const satisfies Partial<ConversationModelDescriptor>;
+
+const AZURE = {
+  provider: "azure-openai", ownAddress: "https://<resource>.openai.azure.com", deployed: true, authKinds: ["api-key"], words: "itself", settings: ["instructions", "history"], receipts: false, built: true, readOn: SEARCHED,
+  price: [], voices: [], otherVoices: "those of GPT Realtime, by name",
+  sources: ["https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/realtime-2", "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/realtime-audio", "https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/a-new-chapter-for-realtime-ai-reasoning-translation-and-real-time-transcription/4517124"],
+  $comment: "OpenAI's model under the name the account gave it. Billed by tokens, at the price for global deployments. The person's words are written down by another model of the account (`transcriber`), billed beside it and not counted here. GPT Live wasn't found among Azure's models.",
 } as const satisfies Partial<ConversationModelDescriptor>;
 
 export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
@@ -147,6 +163,52 @@ export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
   },
   { ...ELEVEN, id: "elevenlabs/eleven_realtime_v1_mini", upstreamId: "eleven_realtime_v1_mini", displayName: "Eleven Realtime v1 Mini" },
   { ...ELEVEN, id: "elevenlabs/eleven_realtime_v1_max", upstreamId: "eleven_realtime_v1_max", displayName: "Eleven Realtime v1 Max" },
+  { ...AZURE, id: "azure-openai/gpt-realtime-2.1", upstreamId: "gpt-realtime-2.1", displayName: "GPT Realtime 2.1 on Azure", tokens: { audioIn: 32, audioCached: 0.4, audioOut: 64, textIn: 4, textOut: 24 } },
+  { ...AZURE, id: "azure-openai/gpt-realtime-2.1-mini", upstreamId: "gpt-realtime-2.1-mini", displayName: "GPT Realtime 2.1 mini on Azure", tokens: { audioIn: 10, audioCached: 0.3, audioOut: 20, textIn: 0.6, textOut: 2.4 } },
+  {
+    id: "vertex/gemini-3.8-live", provider: "vertex", upstreamId: "gemini-3.8-live", displayName: "Gemini 3.8 Live on Google Cloud", ownAddress: "https://aiplatform.googleapis.com/v1/projects/<project>/locations/global", authKinds: ["access-token"], words: "itself", settings: ["instructions", "history"],
+    price: [], maxSeconds: 600, receipts: false, built: true, readOn: SEARCHED, voices: voices("Aoede=Aoede Puck=Puck"), otherVoices: "its other preset voices, by name",
+    sources: ["https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-live", "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-3-8-live", "https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/live-api", "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/live-api/start-manage-session", "https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing"],
+    $comment: "What Google Cloud recommends for a conversation: Gemini Live 1 wasn't found there. A connection lasts about ten minutes and says a minute before that it ends. Billed by tokens; the price found is the one outside the global location (a million: words in 0.75 USD, sound in 3, words out 4.5, sound out 12), so what a conversation costs isn't reckoned here.",
+  },
+  {
+    id: "deepgram/voice-agent", provider: "deepgram", upstreamId: "voice-agent", displayName: "Deepgram Voice Agent", endpoint: "https://agent.deepgram.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history"],
+    // 0.075 USD a minute.
+    price: [{ usd: 4.5, per: "hour" }], receipts: false, built: true, readOn: SEARCHED, languages: ["en"], defaultVoice: "flux-kit-en", voices: voices("Kit=flux-kit-en Thalia=aura-2-thalia-en", "en"), otherVoices: "any English voice of Deepgram's Flux and Aura-2, by its model name",
+    sources: ["https://developers.deepgram.com/docs/voice-agent-settings", "https://developers.deepgram.com/docs/voice-agent-outputs", "https://developers.deepgram.com/docs/voice-agent-function-call-request", "https://developers.deepgram.com/docs/voice-agent-inject-user-message", "https://developers.deepgram.com/docs/voice-agent-llm-models", "https://deepgram.com/pricing"],
+    $comment: "Not one model but three, billed together by the minute it is open: what hears (flux-general-en), what thinks (OpenAI's gpt-5.4-mini, one of those its standard price holds for) and what speaks. It has others for other languages, which aren't set up here.",
+  },
+  {
+    id: "assemblyai/voice-agent", provider: "assemblyai", upstreamId: "voice-agent", displayName: "AssemblyAI Voice Agent", endpoint: "https://agents.assemblyai.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "terms"],
+    price: [{ usd: 4.5, per: "hour" }], receipts: false, built: true, readOn: SEARCHED, languages: ["en", "it", "es", "de", "pt", "fr"],
+    voices: [...voices("Alba Eve George Jane Jean Mary Michael Anna Charles Paul Vera", "en"), ...voices("Lola", "es"), ...voices("Estelle", "fr")],
+    sources: ["https://www.assemblyai.com/docs/voice-agents/voice-agent-api/session-configuration", "https://www.assemblyai.com/docs/voice-agents/voice-agent-api/audio-format", "https://www.assemblyai.com/docs/voice-agents/voice-agent-api/voices", "https://www.assemblyai.com/changelog", "https://www.assemblyai.com/blog/raw-websocket-voice-agent-voice-agent-api", "https://www.assemblyai.com/pricing"],
+    $comment: "Everything it does is in its one price. It takes no history. How its messages look is from its maker's guides and change log: its reference of them wasn't found by the search.",
+  },
+  {
+    id: "inworld/inworld-tts-2", provider: "inworld", upstreamId: "inworld-tts-2", displayName: "Inworld Realtime (TTS-2)", endpoint: "https://api.inworld.ai", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history", "eagerness"],
+    price: [], receipts: false, built: true, readOn: SEARCHED, voices: [], otherVoices: "any voice of the account, by its id",
+    sources: ["https://docs.inworld.ai/realtime/connect/websocket", "https://docs.inworld.ai/api-reference/realtimeAPI/realtime/realtime-websocket", "https://docs.inworld.ai/realtime/usage/using-realtime-models", "https://docs.inworld.ai/realtime/usage/tool-calling", "https://docs.inworld.ai/portal/billing"],
+    $comment: "The voice of a chain whose language model Inworld picks, and may change. It has no price by the hour: hearing, thinking and speaking are each billed at the plan's own rate, so what a conversation costs isn't reckoned here. Speech that was cut off is billed too.",
+  },
+  {
+    id: "google/gemini-4-live", provider: "google", upstreamId: "gemini-4-live", displayName: "Gemini 4 Live", endpoint: "https://generativelanguage.googleapis.com", authKinds: ["api-key"], words: "itself", settings: ["instructions", "history"],
+    price: [], receipts: false, built: false, readOn: SEARCHED, voices: [], otherVoices: "any of its over 2,000 preset voices, by name", successor: "gemini-live-1",
+    sources: ["https://aistudio.google.com/docs/models/gemini-4-live", "https://aistudio.google.com/docs/deprecations"], $comment: "Google recommends Gemini Live 1 in its place, at the same price, and names no day it ends.",
+  },
+  {
+    id: "bedrock/amazon.nova-2-5-sonic", provider: "bedrock", upstreamId: "amazon.nova-2-5-sonic", displayName: "Amazon Nova 2.5 Sonic", ownAddress: "https://bedrock-runtime.<region>.amazonaws.com", authKinds: ["api-key"], words: "itself", settings: ["instructions"],
+    price: [], maxSeconds: 480, receipts: false, built: false, readOn: SEARCHED, voices: [],
+    sources: ["https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-5-sonic.html", "https://docs.aws.amazon.com/nova/latest/userguide/speech-bidirection.html", "https://aws.amazon.com/blogs/machine-learning/build-conversational-voice-agents-on-webrtc-with-amazon-ivs/"],
+    $comment: "Its only way in is a stream both ways within one HTTP/2 request, in Amazon's own framing. A host's keyed connection holds a socket or sends a request and reads its answer: it has no such stream. Billed by tokens, whose price stands on Amazon's price page alone.",
+  },
+  {
+    id: "meta/muse-realtime-voice-1.0", provider: "meta", upstreamId: "muse-realtime-voice-1.0", displayName: "Muse Realtime Voice 1.0", endpoint: "https://api.meta.ai", authKinds: ["api-key"], words: "itself", settings: ["instructions"],
+    // 0.02 USD a minute.
+    price: [{ usd: 1.2, per: "hour" }], maxSeconds: 3_600, receipts: false, built: false, readOn: SEARCHED, voices: [],
+    sources: ["https://dev.meta.ai/docs/muse-realtime-voice", "https://dev.meta.ai/docs/pricing-rate-limits"],
+    $comment: "It takes its key in the first message, not in a header, so the key can't stay with a host that puts it there.",
+  },
 ];
 
 export const conversationModelsOf = (provider: string): ConversationModelDescriptor[] => CONVERSATION_MODELS.filter((m) => m.provider === provider);

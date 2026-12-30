@@ -72,6 +72,11 @@ it, and `catalog.json` doesn't hold it. It is written by hand in `src/image.ts`,
 A field that is absent is one the maker doesn't state, or states in two ways. `imagePriceAt(row, date, { size, quality })` gives one picture's price,
 `imageModelsOf(provider)` a provider's rows, `imageModelEnded(row)` whether it is over.
 
+**Decision models.** `DECISION_MODELS` (`src/decision.ts`) is a list of its own likewise: small models that pick among given answers and say how likely each is. A row
+says who serves the model (`provider`, `maker`), where (`endpoint` and `path`, or `ownAddress` where the address is the account's own), by which call (`protocol`),
+what can be asked (`kinds`, `maxChoices`, `maxLevels`), what it reads (`inputs`, and `sends` for what `decide` sends), its limits, and its price for a million tokens
+read, by day (`decisionPriceAt(row, date)`). `languages` is absent everywhere: no maker lists them. A provider with no language model is in `DECISION_ONLY_PROVIDERS`.
+
 ## Install
 
 This package is published to **two registries**, and which one you want depends on who you are.

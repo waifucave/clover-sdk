@@ -15,6 +15,9 @@ import { createEndpointPolicy } from "../endpoint-policy.ts";
 import { ProviderRequestError } from "../http.ts";
 import { providerSocketDoor } from "../socket-transport.ts";
 import { CONVERSATION_RATE, Unreadable, type Driver, type DriverMaker } from "./conversation-driver.ts";
+import { assemblyai } from "./conversation-assemblyai.ts";
+import { bidi } from "./conversation-bidi.ts";
+import { deepgram } from "./conversation-deepgram.ts";
 import { fish } from "./conversation-fish.ts";
 import { google } from "./conversation-google.ts";
 import { openai } from "./conversation-openai.ts";
@@ -73,8 +76,8 @@ export interface ConversationEnd {
   why: "finished" | "stopped" | "time" | "cut";
   error?: ProviderRequestError;
   seconds: number;
-  /** The conversation alone, not the agent's work. */
-  costUsd: number;
+  /** The conversation alone, not the agent's work. Absent for a model whose row holds no price in dollars. */
+  costUsd?: number;
   /** Whether the provider counted the seconds, or this side did. */
   exact: boolean;
 }
@@ -111,7 +114,12 @@ export interface ConversationRequest {
   /** Told once, however it ended. */
   onEnd?(end: ConversationEnd): void;
   apiKey?: string;
+  /** The account's own address, for a model whose row has `ownAddress`; or another one for the same API, such as a test's. */
   baseUrl?: string;
+  /** The name the account gave the model, for a row that is `deployed`; its own name when absent. */
+  deployment?: string;
+  /** For the same: the name the account gave the model that writes the person's words down. Without it they aren't written down there. */
+  transcriber?: string;
   signal?: AbortSignal;
   /** How long the provider may take to be ready, 15 seconds when absent, and to end after `finish`, 15 as well. */
   readyMs?: number;
@@ -132,14 +140,15 @@ export interface Conversation {
   hush(): void;
   /** Whether the person is heard; the conversation goes on either way, and is paid for. */
   listen(on: boolean): void;
-  spent(): { seconds: number; costUsd: number };
+  spent(): { seconds: number; costUsd?: number };
   /** It is over. Words still being spoken are cut: wait for their `onAnswered` first. */
   finish(): Promise<ConversationEnd>;
   /** Ends it at once. */
   stop(): void;
 }
 
-const makerOf = (m: ConversationModelDescriptor): DriverMaker => (m.words === "agent" ? fish : m.provider === "google" ? google : m.upstreamId.startsWith("gpt-live") ? openai : realtime);
+const OWN: Readonly<Record<string, DriverMaker>> = { google, vertex: bidi, deepgram, assemblyai };
+const makerOf = (m: ConversationModelDescriptor): DriverMaker => (m.words === "agent" ? fish : m.upstreamId.startsWith("gpt-live") ? openai : (OWN[m.provider] ?? realtime));
 const SETTINGS: readonly ConversationSetting[] = ["instructions", "history", "eagerness", "language", "terms"];
 const fault = (code: "capability" | "auth" | "billing" | "rate_limit" | "network" | "timeout" | "aborted" | "server", message: string, status?: number): ProviderRequestError =>
   new ProviderRequestError({ code, message, ...(status !== undefined ? { status } : {}), retryable: code === "network" || code === "timeout" || code === "rate_limit" });
@@ -158,7 +167,9 @@ function checked(req: ConversationRequest): { model: ConversationModelDescriptor
   const foreign = SETTINGS.find((k) => req[k] !== undefined && !model.settings.includes(k));
   if (foreign !== undefined) throw fault("capability", `${model.displayName} ${model.words === "agent" ? "speaks the agent's words" : "talks by itself"}: it takes no ${foreign}`);
   if (req.apiKey === undefined && providerSocketDoor() === undefined) throw fault("auth", `no key for ${model.provider}`);
-  const base = (req.baseUrl ?? model.endpoint).replace(/\/+$/, "");
+  const address = req.baseUrl ?? model.endpoint;
+  if (address === undefined) throw fault("capability", `${model.displayName} has an address of the account's own: ${model.ownAddress}`);
+  const base = address.replace(/\/+$/, "");
   const made = createEndpointPolicy(base, req.baseUrl === undefined ? { generated: true } : { generated: false, local: /^https?:\/\/(127\.0\.0\.1|\[::1\]|localhost)(:|\/|$)/.test(base) });
   if (!made.ok) throw fault("capability", made.reason);
   return { model, make: makerOf(model), base };
@@ -182,9 +193,10 @@ export function openConversation(req: ConversationRequest): Conversation {
   // Whoever doesn't ask isn't told of a failure as an unhandled one: `onEnd` says it.
   ready.catch(() => {});
 
-  const spent = (): { seconds: number; costUsd: number } => {
+  const priced = model.tokens !== undefined || model.price.length > 0;
+  const spent = (): { seconds: number; costUsd?: number } => {
     const seconds = counted ?? (started === 0 ? 0 : Math.ceil((Date.now() - started) / 1000));
-    return { seconds, costUsd: (seconds / 3600) * (conversationPriceAt(model, new Date()) ?? 0) + paid };
+    return { seconds, ...(priced ? { costUsd: (seconds / 3600) * (conversationPriceAt(model, new Date()) ?? 0) + paid } : {}) };
   };
   const end = (why: ConversationEnd["why"], error?: ProviderRequestError, exact = false): void => {
     if (over) return;
@@ -232,6 +244,7 @@ export function openConversation(req: ConversationRequest): Conversation {
       if (isReady) line!.send(f);
       else early.push(f);
     },
+    now: (f) => { if (!over) line!.send(f); },
     ready(info = {}) {
       if (isReady || over) return;
       isReady = true;
@@ -283,7 +296,7 @@ export function openConversation(req: ConversationRequest): Conversation {
       req.signal?.removeEventListener("abort", stop);
       throw e;
     }
-    line.on.open = () => { if (!over) line!.send(driver.first); };
+    line.on.open = () => { if (!over && driver.first !== undefined) line!.send(driver.first); };
     line.on.frame = (f) => {
       if (over) return;
       try { driver.frame(f); } catch (e) {

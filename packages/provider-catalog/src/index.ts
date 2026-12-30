@@ -149,7 +149,7 @@ export type { SpeechModelDescriptor, SpeechPrice } from "./speech.ts";
 export { VOICE_MODELS, voiceModelEnded, voiceModelsOf, voicePriceAt } from "./voice.ts";
 export type { VoiceModelDescriptor, VoicePrice } from "./voice.ts";
 // Live spoken conversations (2026-12-23).
-export { CONVERSATION_MODELS, conversationModelsOf, conversationPriceAt } from "./conversation.ts";
+export { CONVERSATION_MODELS, CONVERSATION_ONLY_PROVIDERS, conversationModelsOf, conversationPriceAt } from "./conversation.ts";
 export type { ConversationModelDescriptor, ConversationSetting, ConversationTokenPrice, ConversationVoice } from "./conversation.ts";
 // Image generation (2026-12-29), a list of its own likewise.
 export { IMAGE_MODELS, IMAGE_ONLY_PROVIDERS, imageModelEnded, imageModelsOf, imagePriceAt } from "./image.ts";

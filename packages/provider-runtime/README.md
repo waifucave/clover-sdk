@@ -137,21 +137,27 @@ A model is one of two things, and its row says which (`words`):
   each answer. A cough that cut the voice off isn't a turn: the answer goes on where it stopped.
 - `itself`: the model talks by itself, by its `instructions`, and hands work over. An ask carries what was said since the last one, and the answer is retold in
   the model's own words. `note(text)` is something for it to know and not to say. Nothing says how much was heard; a turn it was cut off in is marked `cut`.
-  GPT Live, GPT Realtime, Grok Voice, Gemini Live and Fish Audio Realtime are such models. Its one tool is asking your agent: what the agent may do stays with the agent.
+  GPT Live, GPT Realtime (at OpenAI and on Azure), Grok Voice, Gemini Live (at Google and on Google Cloud), Fish Audio Realtime, Deepgram, AssemblyAI and Inworld
+  are such models. Its one tool is asking your agent: what the agent may do stays with the agent.
 
 What a model can be told is in its row (`settings`); anything else is refused, not dropped. Its price is by the hour (`price`) or by tokens (`tokens`), where an
-hour depends on who speaks how much: `spent()` counts what the provider has billed so far. A row with `built: false` is listed and not spoken with: ElevenLabs
-documents only a browser's way in to its two, and Gemini Live Duplex takes no answer to work that lasts longer than about 20 seconds.
-Gemini Live takes no silent text: a `note` goes along with the next thing it is told.
+hour depends on who speaks how much: `spent()` counts what the provider has billed so far. Where the row holds no price in dollars (Inworld, Google Cloud), `costUsd` is absent. A row with
+`built: false` is listed and not spoken with, and its `$comment` says why: ElevenLabs documents only a browser's way in to its two, Gemini Live Duplex takes no
+answer to work that lasts longer than about 20 seconds, Amazon's Nova Sonic has no socket, and Meta's takes its key in a message.
+Gemini Live, Deepgram and AssemblyAI take no silent text: a `note` goes along with the next thing they are told.
+
+A row with `ownAddress` in place of `endpoint` is reached at an address of the account's own: give it as `baseUrl` (Google Cloud's holds the project and the
+location, and its `apiKey` is a sign-in's token). Where the row is `deployed`, `deployment` is the name the account gave the model. On Azure the person's words
+are written down only where `transcriber` names another of the account's models.
 
 Silence is sent while the microphone gives none, since the providers reckon time by the sound. An answer to a newer ask takes the place of the one before;
 `answer()` without an ask waits until the voice is free. `hush()` stops the voice, `listen(false)` the hearing. It ends once, with `onEnd`: `time` means it lasted
 as long as one may, nothing is wrong, and another can be opened; its `costUsd` is the conversation's alone, without the agent's work. What the person said is
 heard, so it may be misheard, and it is no approval of anything.
 
-It needs Bun, or a host's own door that carries bytes for Fish Audio (`runWithProviderSocket` with `keyedSocketDoor`), as live transcription does.
+It needs Bun, or a host's own door that carries bytes for Fish Audio and Deepgram (`runWithProviderSocket` with `keyedSocketDoor`), as live transcription does.
 
-A plugin whose host keeps the key exports `speechConversationHandlers({ models, auth, name })`: `talk`, an object of handlers, and `ready`. `talk.open({ talk, model,
+A plugin whose host keeps the key exports `speechConversationHandlers({ models, auth, name })` (with `baseUrl`, `deployments` and `transcriber` as above): `talk`, an object of handlers, and `ready`. `talk.open({ talk, model,
 voice })` answers all that comes out as one stream of frames (a byte for the kind, four for the length, little-endian, then the frame): 1 is sound, 0 an event as
 JSON (`ConversationEvent`), in the order they happened. `talk.hear({ talk, audio })` takes the microphone's sound, `talk.answer({ talk, answer, ask, text, end })`
 the agent's text as it is written, and `talk.tell` the rest (`note`, `hush`, `listen`, `finish`, `stop`). A stream that ends without an `end` event is taken up with
@@ -175,6 +181,33 @@ const { images, costUsd } = await makeImages({
 Each picture comes back as its bytes and its format. What the model's row doesn't list is refused before anything is sent. OpenAI's and Google's models are
 called; the others are listed with `built: false`. The key works as for `transcribe`, and so do failures; a prompt the provider refuses is a `capability` error
 with its reason. A failed call isn't tried again unless `retries` says so, since a picture whose answer was lost may be paid for.
+
+## Decisions
+
+```ts
+import { DECISION_MODELS } from "@waifucave/clover-provider-catalog";
+import { decide } from "@waifucave/clover-provider-runtime";
+
+const { how, answer, probability, all, costUsd } = await decide({
+  model: "liquid/d1.3", // an id from DECISION_MODELS
+  question: "Which team is this for?",
+  input: mail, // a text, or data
+  choices: ["billing", { name: "support", means: "something doesn't work" }], // or `score: { from: 1, to: 5 }`, or `rubric: ["low", "mid", "high"]`; none: yes or no
+  sure: 0.8, // optional: less likely than that is unsure
+  apiKey,
+});
+```
+
+A decision model picks among the answers it is given and says how likely each is; it writes nothing. `how` is `answered`, `unsure` or `refused`, and only an
+answered one has an `answer`: `true` or `false`, a choice's name, a number, or a level's name. Half and half is unsure, never a yes. `probability` is how likely the
+answer is by the maker's own estimate, and absent where the maker gives none; a score is a mean, so it has none, but `all` says how likely each number is. An
+answer that wasn't among those asked for is an error.
+
+The key works as for `transcribe`, and so do failures. A question is asked once and never again by itself. A row with `ownAddress` (Azure, Google Cloud,
+Cloudflare) needs `baseUrl`, one that is `deployed` takes `deployment`, and a server on the person's own machine (llama.cpp, Strands Decider) needs no key. Pictures go
+to the models whose row `sends` them. A plugin whose host keeps the key exports `decisionHandlers({ models, auth, name })`: its `decide`, `models` and `ready`.
+
+An answer allows nothing by itself. Nothing in the engine asks these models: who may do what is decided where it was before.
 
 ## Supported public API and versioning (0.0.56)
 

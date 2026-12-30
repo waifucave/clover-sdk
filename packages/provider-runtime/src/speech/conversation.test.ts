@@ -617,7 +617,7 @@ describe("Google's Gemini Live 1", () => {
   test("it costs its tokens; a server that is about to restart ends it as its time; the full-duplex model is listed and not spoken with", async () => {
     const { p, c, h } = await live();
     p.say({ event_type: "usage_update", usage: { input_tokens_by_modality: [{ modality: "audio", tokens: 1_000 }, { modality: "text", tokens: 200 }], cached_tokens_by_modality: [{ modality: "audio", tokens: 400 }], output_tokens_by_modality: [{ modality: "audio", tokens: 500 }], total_thought_tokens: 10 } });
-    await until(() => c.spent().costUsd > 0);
+    await until(() => c.spent().costUsd! > 0);
     expect(c.spent().costUsd).toBeCloseTo((600 * 3 + 400 * 0.15 + 500 * 12 + 200 * 0.75 + 10 * 4.5) / 1e6, 12);
     p.say({ event_type: "interaction.requires_reconnection" });
     await Bun.sleep(20);

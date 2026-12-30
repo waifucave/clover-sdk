@@ -4,6 +4,15 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Next version (after 0.0.167)
+
+- `decide({ model, question, input })`: one question with a bounded answer, asked of a decision model: yes or no, one of `choices`, a `score` or a level of a `rubric`. It answers how likely each is, as far as the maker says, and what it cost. A question that is refused or comes out undecided has no `answer`, so it is never taken for a yes. A question is asked once and never again by itself.
+- `DECISION_MODELS`: the decision models of OpenAI, Google, TypeSafe AI, Liquid AI, Cloudflare and Microsoft, those DeepInfra and OpenRouter serve, and two servers for the person's own machine (llama.cpp, Strands Decider). A list of its own: none of them shows among the chat models.
+- `decisionHandlers({ models, auth, name })`: the same as the `decide`, `models` and `ready` a plugin that owns the key exports. The key stays with the host. Nothing in the engine asks these models, and the permission reviewer is as it was.
+- `openConversation` speaks with five more: GPT Realtime 2.1 and its mini on Azure, Gemini 3.8 Live on Google Cloud, Deepgram's Voice Agent, AssemblyAI's Voice Agent and Inworld Realtime. Amazon Nova 2.5 Sonic, Muse Realtime Voice and Gemini 4 Live are listed, with the reason they aren't spoken with.
+- A conversation's `costUsd` is absent where its model has no price in dollars, instead of 0. A host that reads it has to expect that.
+- A conversation model's `endpoint` is absent where the address is the account's own (`ownAddress` says what it looks like). `openConversation` and `speechConversationHandlers` take it as `baseUrl`, and the account's names for its models as `deployment` and `deployments`.
+
 ## 0.0.167
 
 - `imagePluginHandlers({ provider, auth, name })`: OpenAI's and Google's image models as the `ready`, `models`, `quote` and `draw` a plugin that owns the key exports. `draw` is a stream: a line of JSON, then the pictures' bytes. A refusal is a plain sentence that passes on what the provider wrote, and says when the call may be billed all the same (`billed: "maybe"`). A quote without a size is for the size that is drawn unasked.

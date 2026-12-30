@@ -1,8 +1,9 @@
-// The OpenAI Realtime protocol (`/v1/realtime`), which xAI and Fish Audio speak as well: a model that talks by itself. JSON messages both ways, sound in base64.
+// The OpenAI Realtime protocol (`/v1/realtime`), which xAI, Fish Audio, Azure and Inworld speak as well: a model that talks by itself. JSON messages both ways, sound in base64.
 //
 // It is given one tool, `ask_agent`, and nothing else: what the agent may do stays with the agent. The work asked for may take minutes, and none of them waits that
 // long for a tool's result (Fish Audio 120 seconds), so the call is answered at once with "it is being worked on", unless the answer is there within a moment, and
 // the agent's answer follows as a message of its own, once the voice is free.
+import { randomUUID } from "node:crypto";
 import { speechPriceAt, SPEECH_MODELS, type ConversationModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ConversationAnswer } from "./conversation.ts";
 import { bearer, CONVERSATION_RATE, isText, Unreadable, word, ws, type Driver, type DriverMaker } from "./conversation-driver.ts";
@@ -37,6 +38,10 @@ interface Kind {
   truncates: boolean;
   /** After a tool's result it goes on by itself. */
   goesOn: boolean;
+  /** What comes after the address; `/v1/realtime?model=` when absent. */
+  path?(name: string): string;
+  /** The key's header; a bearer when absent. */
+  key?(k: string): Record<string, string>;
 }
 
 const PCM = { type: "audio/pcm", rate: CONVERSATION_RATE };
@@ -50,6 +55,28 @@ const KINDS: Record<string, Kind> = {
         // `gpt-live-transcribe` would turn the finding of turns off.
         input: { format: PCM, turn_detection: { type: "semantic_vad", ...(req.eagerness !== undefined ? { eagerness: req.eagerness } : {}) }, transcription: { model: "gpt-transcribe", ...(req.language !== undefined ? { languages: [base(req.language)] } : {}) } },
         output: { format: PCM, voice: req.voice ?? m.defaultVoice },
+      },
+    }),
+  },
+  // The same models under the account's own names. Its guide shows this way of finding turns; whoever writes the person's words down is another of its models.
+  "azure-openai": {
+    aside: "system", truncates: true, goesOn: false, path: (name) => `/openai/v1/realtime?model=${encodeURIComponent(name)}`, key: (k) => ({ "api-key": k }),
+    session: (_m, req) => ({
+      type: "realtime", output_modalities: ["audio"], tools: [ASK_AGENT], tool_choice: "auto", ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
+      audio: {
+        input: { format: PCM, turn_detection: { type: "server_vad" }, ...(req.transcriber !== undefined ? { transcription: { model: req.transcriber } } : {}) },
+        output: { format: PCM, ...(req.voice !== undefined ? { voice: req.voice } : {}) },
+      },
+    }),
+  },
+  // `key` in its address names the session, and is no secret. Which language model thinks is left to it.
+  inworld: {
+    aside: "system", truncates: false, goesOn: true, path: () => `/api/v1/realtime/session?key=${randomUUID()}&protocol=realtime`, key: (k) => ({ authorization: `Basic ${k}` }),
+    session: (m, req) => ({
+      type: "realtime", output_modalities: ["audio"], tools: [ASK_AGENT], tool_choice: "auto", ...(req.instructions !== undefined ? { instructions: req.instructions } : {}),
+      audio: {
+        input: { format: PCM, transcription: { model: "inworld/inworld-stt-1" }, turn_detection: { type: "semantic_vad", ...(req.eagerness !== undefined ? { eagerness: req.eagerness } : {}), create_response: true, interrupt_response: true } },
+        output: { format: PCM, model: m.upstreamId, ...(req.voice !== undefined ? { voice: req.voice } : {}) },
       },
     }),
   },
@@ -175,11 +202,11 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
     const i = (u.input_token_details ?? {}) as Event, o = (u.output_token_details ?? {}) as Event, c = (i.cached_tokens_details ?? {}) as Event;
     const [audioCached, textCached] = [n(c.audio_tokens), n(c.text_tokens)];
     told.paid(((n(i.audio_tokens) - audioCached) * t.audioIn + audioCached * t.audioCached + n(o.audio_tokens) * t.audioOut
-      + (n(i.text_tokens) - textCached) * t.textIn + textCached * t.textCached + n(o.text_tokens) * t.textOut) / 1e6);
+      + (n(i.text_tokens) - textCached) * t.textIn + textCached * (t.textCached ?? t.textIn) + n(o.text_tokens) * t.textOut) / 1e6);
   };
   /** Writing the person's words down is billed beside it. */
   const billWords = (u: Event | undefined): void => {
-    if (m.tokens === undefined || u === undefined) return;
+    if (m.provider !== "openai" || m.tokens === undefined || u === undefined) return;
     const by = SPEECH_MODELS.find((s) => s.id === "openai/gpt-transcribe")!.recording!.price;
     const seconds = typeof u.seconds === "number" ? u.seconds : Number(u.input_token_details?.audio_tokens ?? 0) / 10;
     told.paid((seconds / 3600) * speechPriceAt(by, new Date()));
@@ -264,7 +291,7 @@ export const realtime: DriverMaker = (m, address, req, told): Driver => {
   for (const h of req.history ?? []) if (h.text.trim() !== "") message(h.who === "person" ? "user" : "assistant", h.text);
 
   return {
-    url: `${ws(address)}/v1/realtime?model=${encodeURIComponent(m.upstreamId)}`, headers: bearer(req.apiKey), bytes: false,
+    url: `${ws(address)}${kind.path?.(req.deployment ?? m.upstreamId) ?? `/v1/realtime?model=${encodeURIComponent(m.upstreamId)}`}`, headers: req.apiKey !== undefined && kind.key !== undefined ? kind.key(req.apiKey) : bearer(req.apiKey), bytes: false,
     first: JSON.stringify({ type: "session.update", event_id: "start", session: kind.session(m, req) }),
     sound: (s) => JSON.stringify({ type: "input_audio_buffer.append", audio: Buffer.from(s.buffer, s.byteOffset, s.byteLength).toString("base64") }),
     frame(f) {

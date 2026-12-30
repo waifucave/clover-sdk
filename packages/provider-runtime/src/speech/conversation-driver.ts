@@ -6,6 +6,8 @@ import type { Frame, LineEnd } from "./line.ts";
 
 export interface Told {
   send(f: Frame): void;
+  /** Sent at once, also before it is ready: for a provider that wants to speak first. */
+  now(f: Frame): void;
   ready(info?: { rules?: string }): void;
   /** Sound to play. */
   sound(samples: Uint8Array): void;
@@ -30,7 +32,8 @@ export interface Driver {
   headers: Record<string, string>;
   /** Its connection carries bytes. */
   bytes: boolean;
-  first: Frame;
+  /** What it is sent once its connection is open. Absent: the driver waits for the provider's first word and sends it then (`Told.now`). */
+  first?: Frame;
   /** The person's sound: whole samples at `CONVERSATION_RATE`, 20 to 100 ms of it. */
   sound(samples: Uint8Array): Frame;
   frame(f: Frame): void;
