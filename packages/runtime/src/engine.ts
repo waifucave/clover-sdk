@@ -1177,6 +1177,8 @@ export interface ProviderUsage {
    * of `outputTokens`. Anthropic reports no separate count and leaves this absent.
    */
   reasoningTokens?: number;
+  /** What the provider says this generation cost, in USD. The ledger takes it in place of the catalogue's price. */
+  reportedCostUsd?: number;
   /**
    * 0.0.108: on a faster mode's row (the catalog's `variant`), the speed the request really ran at -- the mode's own
    * word, or `"standard"` when the provider served it at standard speed or the mode's limit was reached. A
@@ -1375,12 +1377,13 @@ export interface ModelSwitchResolution {
 /**
  * P6 fix wave (Ruling E-4, R6-H): what the wiring answers when it can PRICE a generation. `undefined`
  * for an unpriced row -- then no cost field is emitted and `maxBudgetUsd` is inert (disclosed).
- * `costBasis` is always `"list"` here: `estimateCostUsd` reports a price only for `official-doc`
- * pricing evidence, and an unpriced or inferred row is exactly the `undefined` case.
+ * `costBasis` is `"list"` from the wiring: `estimateCostUsd` reports a price only for `official-doc`
+ * pricing evidence, and an unpriced or inferred row is exactly the `undefined` case. It is `"reported"`
+ * where the generation's usage said what it cost, which needs no price of ours.
  */
 export interface PricedUsage {
   costUsd: number;
-  costBasis: "list";
+  costBasis: "list" | "reported";
   /** The catalog key the price was looked up under (`ModelUsage.canonicalModel`). */
   canonicalModel: string;
   /** The pinned `AccountInfo.apiProvider` family when the provider has one; omitted otherwise. */
@@ -3779,18 +3782,25 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     maxOutputTokens?: number;
     canonicalModel: string;
     provider?: string;
-    /** Present only on a row something PRICED; an unpriced row claims no price basis. */
-    costBasis?: "list";
+    /**
+     * Where `costUSD` comes from. "list": the catalogue's prices. "reported": the provider said what each generation of the row cost. "mixed": it said so for
+     * some of them only; the rest are at the catalogue's price, or at nothing where it has none. Absent on a row nothing priced.
+     */
+    costBasis?: "list" | "reported" | "mixed";
+    /** The part of `costUSD` the provider stated; absent where it stated none. */
+    reportedCostUSD?: number;
   }
   // `priced` still means "something was actually PRICED" -- `total_cost_usd` and `maxBudgetUsd` read
   // it. `models` holds EVERY generation's row, priced or not (claude's modelUsage covers every API call).
-  const costLedger = { priced: false, totalUsd: 0, models: new Map<string, ModelUsageRow>() };
+  // `unreported`: the rows that have a generation whose provider said nothing of its cost.
+  const costLedger = { priced: false, totalUsd: 0, models: new Map<string, ModelUsageRow>(), unreported: new Set<string>() };
   // `pricedUnder` exists for ONE caller besides the main loop: a tool's INNER generation (the web
   // tools' digest and search passes), which may run on a DIFFERENT model than the session's and must
   // land on that model's own `modelUsage` row at that model's own price. The main loop passes
   // nothing, so its behaviour is byte-identical to before the parameter existed.
   const priceGeneration = (usage: ProviderUsage, pricedUnder?: string): void => {
-    if (priceUsage === undefined) return;
+    const reported = typeof usage.reportedCostUsd === "number" && Number.isFinite(usage.reportedCostUsd) && usage.reportedCostUsd >= 0 ? usage.reportedCostUsd : undefined;
+    if (priceUsage === undefined && reported === undefined) return;
     const stated = pricedUnder ?? currentModel;
     if (stated === undefined) return;
     // THE SESSION'S OWN MODEL IS PRICED -- AND ITS ROW KEYED -- UNDER THE LIVE, QUALIFIED KEY.
@@ -3806,7 +3816,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const liveKey = stated === currentModel && currentProviderIdentity !== undefined ? currentProviderIdentity.modelKey : stated;
     // 0.0.108: a faster mode's generation that RAN at standard speed is what it was -- the base model at its price.
     const modelKey = usage.speed === "standard" ? (describeModel?.(liveKey, currentProviderIdentity?.providerId)?.variantOf?.key ?? liveKey) : liveKey;
-    const priced = priceUsage(modelKey, usage);
+    // The provider's own amount stands in place of the catalogue's price, also on a row that has none.
+    const priced: PricedUsage | undefined = reported !== undefined
+      ? { ...(usageRowFacts?.(modelKey) ?? { canonicalModel: modelKey }), costUsd: reported, costBasis: "reported" }
+      : priceUsage?.(modelKey, usage);
     if (priced !== undefined) {
       foldPricedGeneration({ modelKey, usage, priced });
       return;
@@ -3839,7 +3852,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       canonicalModel: facts.canonicalModel,
       ...(facts.provider !== undefined ? { provider: facts.provider } : {}),
     };
-    if (priced !== undefined) row.costBasis = "list";
+    if (priced?.costBasis === "reported") row.reportedCostUSD = (row.reportedCostUSD ?? 0) + priced.costUsd;
+    else costLedger.unreported.add(modelKey);
+    if (row.reportedCostUSD !== undefined) row.costBasis = costLedger.unreported.has(modelKey) ? "mixed" : "reported";
+    else if (priced !== undefined) row.costBasis = "list";
     row.inputTokens += usage.inputTokens;
     row.outputTokens += usage.outputTokens;
     row.cacheReadInputTokens += usage.cacheReadTokens ?? 0;
@@ -8657,7 +8673,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // 2026-10-07: `opts.estimatedTokens` is the caller's own estimate of the history (a switch's fit check);
   // absent, one is taken here -- by that same estimator -- whenever the accountant has measured nothing yet,
   // so `pre_tokens` never reads 0 for a resumed session's first compaction.
-  const performCompaction = async (trigger: "auto" | "manual", customInstructions: string | null, opts: { reason?: "overflow"; provider?: Provider; maxInputChars?: number; estimatedTokens?: number } = {}): Promise<{ ok: true; summary: string; retainedCount: number } | { ok: false; error: string; code?: "nothing_to_compact" }> => {
+  const performCompaction = async (trigger: "auto" | "manual", customInstructions: string | null, opts: { reason?: "overflow"; provider?: Provider; pricedUnder?: string; maxInputChars?: number; estimatedTokens?: number } = {}): Promise<{ ok: true; summary: string; retainedCount: number } | { ok: false; error: string; code?: "nothing_to_compact" }> => {
     if (compactionController === undefined) {
       return { ok: false, error: "No compaction controller is configured for this session (R5-4: the compaction vehicle is supplied by the host; the engine never summarizes on its own)." };
     }
@@ -8677,8 +8693,16 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // interrupt during a compaction stops its request instead of leaving it to run behind the turn.
     const compactionSignal = turnActive ? (currentTurnSignal ?? abortSignal) : abortSignal;
     const summaryProvider = opts.provider ?? activeProvider;
-    const signalled: Provider = compactionSignal === undefined ? summaryProvider : {
-      generate: (request) => summaryProvider.generate({ ...request, signal: request.signal === undefined ? compactionSignal : AbortSignal.any([request.signal, compactionSignal]) }),
+    const signalled: Provider = {
+      // A summary's generation is spend like a turn's (and like an inner pass's), on the model that wrote it. It is not this conversation's context.
+      generate: async (request) => {
+        const turn = await summaryProvider.generate(compactionSignal === undefined ? request : { ...request, signal: request.signal === undefined ? compactionSignal : AbortSignal.any([request.signal, compactionSignal]) });
+        if (turn.usage !== undefined) {
+          contextAccountant.recordDescendantUsage(turn.usage);
+          priceGeneration(turn.usage, opts.pricedUnder);
+        }
+        return turn;
+      },
     };
     let result: CompactionResult;
     try {
@@ -8862,7 +8886,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         session_id: config.sessionId,
       },
     });
-    const outcome = await performCompaction("auto", null, { reason: "overflow", estimatedTokens: fit.estimatedTokens, ...(source !== undefined ? { provider: source } : {}), ...(bound !== undefined ? { maxInputChars: bound } : {}) });
+    const outcome = await performCompaction("auto", null, { reason: "overflow", estimatedTokens: fit.estimatedTokens, ...(source !== undefined ? { provider: source, ...(check.from !== undefined ? { pricedUnder: check.from } : {}) } : {}), ...(bound !== undefined ? { maxInputChars: bound } : {}) });
     return outcome.ok;
   };
 
@@ -10436,10 +10460,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       interruptCurrentTurn.current = null;
       if (compactOutcome === undefined) sessionAborted = true;
       // `usage` too, like every result (claude parity, C1): a built-in runs no main-loop generation of
-      // this turn's own, so its block is all zeros.
+      // this turn's own, so its block is all zeros. Its summary is spend, so the session's total so far is here.
       output.write({ type: "data", message: compactOutcome === undefined
-        ? { type: "result", subtype: "success", is_error: false, interrupted: true, usage: emptyResultUsage(), permission_denials: [] }
-        : { type: "result", subtype: "success", is_error: false, result: compactOutcome, usage: emptyResultUsage(), permission_denials: [] } });
+        ? { type: "result", subtype: "success", is_error: false, interrupted: true, usage: emptyResultUsage(), permission_denials: [], ...costFields() }
+        : { type: "result", subtype: "success", is_error: false, result: compactOutcome, usage: emptyResultUsage(), permission_denials: [], ...costFields() } });
       await flushStore();
       endTurn();
       continue;

@@ -287,8 +287,6 @@ export type FoldedProviderTurn = Exclude<ProviderTurn, { kind: "rpc_probe" }>;
  * host driving `streamTurn` itself assembles turns with the same code. This is the engine's door onto
  * it, unchanged in behaviour: the engine's sink, and every failure mapped onto `ProviderTurnError`
  * exactly as before (`providerErrorToTurnError` for an `error` event, `toProviderTurnError` for a throw).
- * The provider-reported cost (`usage.reportedCostUsd`) is not part of the engine's `ProviderUsage` and is
- * dropped here, so the engine's turn is byte-for-byte what it was.
  */
 export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, sink?: ProviderStreamSink, signal?: AbortSignal): Promise<FoldedProviderTurn> {
   const assembled = await assembleProviderStream(stream, {
@@ -296,9 +294,7 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, s
     ...(signal !== undefined ? { signal } : {}),
     errors: { fromEvent: (error, committed) => providerErrorToTurnError(error, committed), fromThrown: (err, committed) => toProviderTurnError(err, committed) },
   });
-  if (assembled.usage?.reportedCostUsd === undefined) return assembled as FoldedProviderTurn;
-  const { reportedCostUsd: _notEngineUsage, ...usage } = assembled.usage;
-  return { ...assembled, usage } as FoldedProviderTurn;
+  return assembled as FoldedProviderTurn;
 }
 
 /** The longest a provider's own message may be in a `ProviderTurnError`. A provider error body can be arbitrarily long, and this string reaches a frame and a log. */

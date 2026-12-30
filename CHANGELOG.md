@@ -4,6 +4,13 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- What a provider says a generation cost now counts as its cost. The ledger takes that amount in place of the price reckoned from the catalogue, `total_cost_usd` and `maxBudgetUsd` follow it, and it counts where the catalogue has no price. A provider that says 0 is 0; one that says nothing is priced as before.
+- For a host: `modelUsage[..].costBasis` has two new values. "list": the catalogue's prices, as before. "reported": the provider said what every generation of the row cost. "mixed": it said so for some; the rest are at the catalogue's price, or at nothing where it has none. `reportedCostUSD` on a row is the part of `costUSD` the provider stated. The pinned type knows "list", "managed" and "unknown" only, so these two are this runtime's own.
+- It is read from OpenRouter, xAI, Vercel AI Gateway, Requesty, LLM Gateway, Cline and OpenCode Go (`provider-runtime/src/reported-cost.ts` has each field and its source). On a key of your own behind OpenRouter or Vercel, and where OpenCode calls its figure an estimate, it isn't taken: the list price stands. The same holds for OpenRouter's transcriptions and decisions, which counted the gateway's fee alone.
+- A compaction's summary is in the ledger too: its tokens on the summarizing model's row, its cost in `total_cost_usd` and against `maxBudgetUsd`. It was counted nowhere. The result of `/compact` carries the session's `total_cost_usd` and `modelUsage`.
+
 ## 0.0.169
 
 - OpenAI's image models have a price per picture (`estimated: true`): the output tokens its guide states for 1024x1024, 1536x1024 and 1024x1536 at each quality, at the row's price for them. `imagePluginHandlers`' `quote` gives it where both a size and a quality are named. It leaves out what goes in and unfinished pictures. For another size, or a size or quality left to the model, there is none.

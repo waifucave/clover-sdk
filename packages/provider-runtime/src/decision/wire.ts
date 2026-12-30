@@ -41,7 +41,7 @@ const count = (v: unknown): number | undefined => (typeof v === "number" && Numb
 const read = (o: Option): string => o.means ?? o.name;
 
 function used(u: Json | undefined): Pick<WireAnswer, "inputTokens" | "outputTokens" | "costUsd"> {
-  const [input, output, cost] = [count(u?.["input_tokens"] ?? u?.["total_input_tokens"]), count(u?.["output_tokens"] ?? u?.["total_output_tokens"]), count(u?.["cost"])];
+  const [input, output, cost] = [count(u?.["input_tokens"] ?? u?.["total_input_tokens"]), count(u?.["output_tokens"] ?? u?.["total_output_tokens"]), u?.["is_byok"] === true ? undefined : count(u?.["cost"])];
   return { ...(input !== undefined ? { inputTokens: input } : {}), ...(output !== undefined ? { outputTokens: output } : {}), ...(cost !== undefined ? { costUsd: cost } : {}) };
 }
 

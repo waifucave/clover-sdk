@@ -58,7 +58,7 @@ interface Driven {
  * carries the child definition's own prompt. The parent spawns the child (foreground) from a probe
  * tool; the child optionally calls `WEB_PROBE` first.
  */
-async function drive(config: Partial<RuntimeConfig>, opts: { childCallsWebProbe?: boolean; dropRootRegistrationBeforeSpawn?: boolean; childModel?: string; childDefinition?: SpawnChildRequest["definition"]; childMark?: string; background?: boolean; engine?: Partial<EngineOptions>; factory?: Record<string, unknown> | ((provider: Provider) => Record<string, unknown>) } = {}): Promise<Driven> {
+async function drive(config: Partial<RuntimeConfig>, opts: { childCallsWebProbe?: boolean; childCostUsd?: number; dropRootRegistrationBeforeSpawn?: boolean; childModel?: string; childDefinition?: SpawnChildRequest["definition"]; childMark?: string; background?: boolean; engine?: Partial<EngineOptions>; factory?: Record<string, unknown> | ((provider: Provider) => Record<string, unknown>) } = {}): Promise<Driven> {
   home = mkdtempSync(join(tmpdir(), "winter-child-host-options-"));
   const requests: ProviderRequest[] = [];
   const childRequests: ProviderRequest[] = [];
@@ -71,7 +71,7 @@ async function drive(config: Partial<RuntimeConfig>, opts: { childCallsWebProbe?
         childRequests.push(input);
         childTurns += 1;
         if (opts.childCallsWebProbe === true && childTurns === 1) return { kind: "tool_use", calls: [{ id: "w1", name: WEB_PROBE, input: {} }], usage: { inputTokens: 300, outputTokens: 3 } };
-        return { kind: "text", text: "child done", usage: { inputTokens: 300, outputTokens: 3 } };
+        return { kind: "text", text: "child done", usage: { inputTokens: 300, outputTokens: 3, ...(opts.childCostUsd !== undefined ? { reportedCostUsd: opts.childCostUsd } : {}) } };
       }
       parentTurns += 1;
       const req: SpawnChildRequest = { parentToolUseId: "call-1", prompt: "do the thing", runInBackground: opts.background === true, name: "prober", definition: opts.childDefinition ?? { description: "probe", prompt: CHILD_MARK, ...(opts.childModel !== undefined ? { model: opts.childModel } : {}) } };
@@ -168,6 +168,12 @@ describe("a subagent's generations are PRICED, and roll up into the session's co
     // parent 2 x 1010, child 1 x 303.
     expect(r.result.total_cost_usd).toBe(2 * 1010 + 303);
     expect((r.result.modelUsage as Record<string, Record<string, number>>)["prova/main"]).toMatchObject({ inputTokens: 2300, outputTokens: 23 });
+  });
+
+  test("what a provider says a child's generation cost is what the session is charged for it, and the row says it is mixed", async () => {
+    const r = await drive({}, { childCostUsd: 0.5, engine: { priceUsage }, factory: { priceUsage } });
+    expect(r.result.total_cost_usd).toBe(2 * 1010 + 0.5);
+    expect((r.result.modelUsage as Record<string, Record<string, unknown>>)["prova/main"]).toMatchObject({ costUSD: 2 * 1010 + 0.5, costBasis: "mixed", reportedCostUSD: 0.5 });
   });
 
   test("the PARENT's per-turn `usage` counts ONLY its own main-loop generations -- the child's tokens land in `modelUsage`, not there (claude: a subagent's query is not the parent's totalUsage)", async () => {
