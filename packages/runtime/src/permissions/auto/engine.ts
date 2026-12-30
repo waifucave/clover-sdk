@@ -29,6 +29,7 @@ import {
   type AutoCounterStore,
 } from "./caches.ts";
 import type { AttributedContext } from "../../hooks/reducer.ts";
+import type { ProviderUsage } from "../../engine.ts";
 
 // ---------------------------------------------------------------------------------------------
 // ClassifierInterface (WS-07 §10.6-3/§10.6-4/§10.6-5) — the ONE reviewer the real AutoEngine
@@ -61,7 +62,8 @@ export interface ClassifierContext {
 }
 
 export interface ClassifierInterface {
-  classify(envelope: ActionEnvelope, context: ClassifierContext): Promise<ClassifierRawResult>;
+  /** `spent`: told what each generation of the review used, for the session's ledger. */
+  classify(envelope: ActionEnvelope, context: ClassifierContext, spent?: (usage: ProviderUsage) => void): Promise<ClassifierRawResult>;
 }
 
 // P2's ENTIRE production classifier (Phase ruling 5 / WS-07 §10.6-4): fail-closed, permanent,

@@ -3502,7 +3502,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       : {
           async classify(envelope, context) {
             const startedAtMs = Date.now();
-            const result = await classifier.classify(envelope, context);
+            // A review's generation is spend like a turn's, on the model that reviews (`priceGeneration`, as for a compaction's summary).
+            const result = await classifier.classify(envelope, context, (usage) => {
+              contextAccountant.recordDescendantUsage(usage);
+              priceGeneration(usage, classifierIdentity?.modelKey);
+            });
             if (classifierPin === undefined && classifierIdentity !== undefined && result.verdict !== "no_verdict") {
               classifierPin = classifierIdentity.modelKey;
               stampIdentity();
@@ -3800,7 +3804,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // nothing, so its behaviour is byte-identical to before the parameter existed.
   const priceGeneration = (usage: ProviderUsage, pricedUnder?: string): void => {
     const reported = typeof usage.reportedCostUsd === "number" && Number.isFinite(usage.reportedCostUsd) && usage.reportedCostUsd >= 0 ? usage.reportedCostUsd : undefined;
-    if (priceUsage === undefined && reported === undefined) return;
+    // Every generation reaches its row, also with no price source: one that says nothing of its cost makes the row's later report `mixed`.
     const stated = pricedUnder ?? currentModel;
     if (stated === undefined) return;
     // THE SESSION'S OWN MODEL IS PRICED -- AND ITS ROW KEYED -- UNDER THE LIVE, QUALIFIED KEY.
@@ -3877,7 +3881,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     ...(costLedger.priced ? { total_cost_usd: costLedger.totalUsd } : {}),
     // SNAPSHOTS, never the ledger's own row objects: an in-process host holds every result it was
     // given, and a later generation mutating a shared row rewrote an EARLIER result's modelUsage.
-    ...(costLedger.models.size > 0 ? { modelUsage: Object.fromEntries([...costLedger.models].map(([key, row]) => [key, { ...row }])) } : {}),
+    // With no price source the rows are kept and shown only once a provider has said a cost: until then such a run states nothing.
+    ...(costLedger.models.size > 0 && (priceUsage !== undefined || costLedger.priced) ? { modelUsage: Object.fromEntries([...costLedger.models].map(([key, row]) => [key, { ...row }])) } : {}),
   });
   const budgetExceeded = (): boolean => {
     if (config.maxBudgetUsd !== undefined && costLedger.priced && costLedger.totalUsd > config.maxBudgetUsd) return true;

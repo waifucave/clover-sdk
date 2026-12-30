@@ -63,6 +63,12 @@ describe("a provider's own cost", () => {
     expect(row(then!)).toMatchObject({ costUSD: 0.5, costBasis: "mixed", reportedCostUSD: 0.5, inputTokens: 200 });
   });
 
+  test("with no price source at all, a generation that said nothing still has its tokens on the row, and makes a later report `mixed`", async () => {
+    const [none, then] = await drive([turn(), turn(0.5)], ["one", "two"], { engine: { priceUsage: undefined as never } });
+    expect(["total_cost_usd" in none!, "modelUsage" in none!]).toEqual([false, false]);
+    expect(row(then!)).toMatchObject({ costUSD: 0.5, costBasis: "mixed", reportedCostUSD: 0.5, inputTokens: 200, outputTokens: 20 });
+  });
+
   test("`maxBudgetUsd` follows it", async () => {
     const [first, second] = await drive([turn(2)], ["one", "two"], { config: { maxBudgetUsd: 1 }, engine: { priceUsage: () => undefined } });
     expect([first!.subtype, second!.subtype, second!.total_cost_usd]).toEqual(["success", "error_max_budget_usd", 2]);

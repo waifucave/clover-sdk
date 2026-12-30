@@ -4,7 +4,11 @@
 // An amount that isn't what the request cost the person is left out, so that the catalogue's list price stands in its place: behind a gateway, a person's own key
 // is billed by its maker, and the gateway's figure is only its fee (often 0), or nothing.
 //
-// Not read, each looked up on 2026-12-30: Perplexity calls its `usage.cost.total_cost` an estimate before discounts, not the charge
+// Not read, each looked up on 2026-12-30. Where a person's own key can serve a request and the answer doesn't say that it did, the figure may be a gateway's fee
+// alone, and a much too low amount would be named as the cost: Requesty's `usage.cost` on such a key isn't stated, and it charges only a service fee there
+// (https://docs.requesty.ai/features/bring-your-own-keys); LLM Gateway takes only storage costs from its credits there, and marks the key in an example of an
+// unstreamed answer alone (https://docs.llmgateway.io/v1_chat_completions); Cline documents `usage.cost` (https://docs.cline.bot/api/chat-completions) and not
+// that its API can't be used with a key of one's own. Perplexity calls its `usage.cost.total_cost` an estimate before discounts, not the charge
 // (https://docs.perplexity.ai/docs/getting-started/pricing). DeepInfra's `usage.estimated_cost` states no unit (https://deepinfra.com/microsoft/phi-4/api), Venice's
 // `cost` is in dollars and DIEM and is documented for unstreamed answers (https://docs.venice.ai/api-reference/endpoint/chat/completions), Kilo's docs and its
 // wire weren't found to agree (https://kilo.ai/docs/gateway/usage-and-billing), and OpenCode documents its field for `/inference`, not for the `/zen/v1` address
@@ -20,12 +24,6 @@ const DOLLARS: Readonly<Record<string, (usage: Json) => number | undefined>> = {
   // (https://openrouter.ai/docs/client-sdks/python/components/decisionsv1responseusage). `is_byok` says which it is, in chat's usage too
   // (https://openrouter.ai/docs/client-sdks/typescript/models/chatusage). A credit is a US dollar (https://openrouter.ai/docs/faq).
   openrouter: (u) => (u["is_byok"] === true ? undefined : amount(u["cost"])),
-  // "the request's USD cost" (https://docs.requesty.ai/features/cost-tracking). What it is on a key of one's own isn't stated.
-  requesty: (u) => amount(u["cost"]),
-  // The total inference cost in USD (https://docs.llmgateway.io/features/cost-breakdown). What it is on a key of one's own isn't stated.
-  llmgateway: (u) => amount(u["cost"]),
-  // "Total cost in USD for this request" (https://docs.cline.bot/api/chat-completions). The subscription (`clinepass`) isn't covered there, so it isn't read.
-  cline: (u) => amount(u["cost"]),
   // OpenCode Go (https://opencode.ai/docs/console/api/inference/): "US dollars charged to your balance", 0 within the plan's limits. With a provider key of one's
   // own it is OpenCode's estimate (`opencode.estimated`).
   "opencode-go": (u) => (object(u["opencode"])?.["estimated"] === true ? undefined : amount(u["cost"])),

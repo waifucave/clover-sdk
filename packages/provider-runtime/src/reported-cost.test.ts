@@ -12,7 +12,7 @@ const usageOf = (events: ProviderEvent[]) => events.filter((e) => e.type === "us
 
 describe("what a provider says a request cost", () => {
   test("dollars on the connections that document it, in their own shapes; 0 is 0", () => {
-    for (const id of ["openrouter", "requesty", "llmgateway", "cline", "opencode-go", "opencode-go-anthropic"]) {
+    for (const id of ["openrouter", "opencode-go", "opencode-go-anthropic"]) {
       expect([reportedCostUsd(id, { cost: 0.00412 }), reportedCostUsd(id, { cost: 0 })]).toEqual([0.00412, 0]);
     }
     expect([reportedCostUsd("xai", { cost_in_usd_ticks: 37_756_000 }), reportedCostUsd("xai", { cost_in_usd_ticks: 0 })]).toEqual([0.0037756, 0]);
@@ -20,7 +20,7 @@ describe("what a provider says a request cost", () => {
 
   test("nothing where it didn't say, said something else, or isn't a connection it is read on", () => {
     for (const usage of [{}, { cost: "0.1" }, { cost: -1 }, { cost: null }, undefined]) expect(reportedCostUsd("openrouter", usage)).toBeUndefined();
-    for (const id of ["openai", "deepinfra", "perplexity", "venice", "xai-oauth", "clinepass", "opencode", "toString"]) expect(reportedCostUsd(id, { cost: 1, cost_in_usd_ticks: 1 })).toBeUndefined();
+    for (const id of ["openai", "requesty", "llmgateway", "cline", "deepinfra", "perplexity", "venice", "xai-oauth", "clinepass", "opencode", "toString"]) expect(reportedCostUsd(id, { cost: 1, cost_in_usd_ticks: 1 })).toBeUndefined();
   });
 
   test("a gateway's fee on a key of one's own, or an estimate, isn't what the request cost", () => {
