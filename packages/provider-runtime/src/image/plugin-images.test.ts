@@ -114,6 +114,19 @@ describe("a model plugin's picture handlers", () => {
     expect(google.models().find((m) => m.id === "google/gemini-3.1-flash-image")).toMatchObject({ usd: 0.067 });
   });
 
+  test("a quote for OpenAI has a price only where the size and the quality are both named ones", () => {
+    const quote = (more: object) => openai.quote({ model: "openai/gpt-image-2.6-flare", ...more });
+    expect(quote({ size: "1024x1024", quality: "low", count: 2 })).toMatchObject({ usd: 0.04944, words: "about $0.049" });
+    expect(openai.quote({ model: "openai/gpt-image-2", size: "1536x1024", quality: "high" })).toMatchObject({ usd: 0.16464 });
+    // Another size, and a size or a quality left to the model.
+    for (const more of [{ size: "1536x864", quality: "low" }, { quality: "low" }, { size: "1024x1024" }, {}]) {
+      expect(quote(more)).toMatchObject({ words: "billed by tokens" });
+      expect(quote(more)).not.toHaveProperty("usd");
+    }
+    expect(quote({ size: "auto", quality: "low" })).toHaveProperty("refused");
+    expect(quote({ size: "1024x1024", quality: "auto" })).toHaveProperty("refused");
+  });
+
   test("ready says when the key isn't there", async () => {
     const fetch = async (): Promise<Response> => { throw Object.assign(new Error("none"), { code: "no_credential" }); };
     expect(await openai.ready(null, { signal: new AbortController().signal, api: { net: { fetch } } })).toEqual({ ready: false, why: "add your OpenAI key in Settings first" });

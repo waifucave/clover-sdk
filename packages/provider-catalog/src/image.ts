@@ -4,7 +4,7 @@
 // Every fact is the maker's own: from its published SDK, or from its documentation pages (`sources`) as a web search quoted them on `readOn`. Not every page was
 // opened itself, unlike those of the speech lists: opened and read on 2026-12-29 were Black Forest Labs' price pages, xAI's, OpenRouter's two endpoint lists,
 // Ideogram's 4.6 and 4.5 references, Stability's release notes, and Google's and OpenAI's pages for what a row here says of transparency, 2.5 Flash Image's
-// price, 3.1 Flash Image's end and a refused prompt. What the maker doesn't state, or states in two ways, is left out here, never guessed. No row has been run
+// price, 3.1 Flash Image's end and a refused prompt; on 2026-12-30, OpenAI's table of what one picture takes ("Calculating costs"). What the maker doesn't state, or states in two ways, is left out here, never guessed. No row has been run
 // against a real account by this repository.
 
 /** How a request is made and answered: the provider's own call. */
@@ -114,16 +114,28 @@ export type ImageFormat = "png" | "jpeg" | "webp" | "svg" | "gif";
 export const IMAGE_ONLY_PROVIDERS: readonly string[] = ["black-forest-labs", "recraft", "ideogram"];
 
 const READ = "2026-12-29";
+// What one picture takes of output tokens, by OpenAI's guide ("Calculating costs"): at 1024x1024, then at 1536x1024, which 1024x1536 takes too. What goes in and
+// the unfinished pictures that are streamed (100 tokens each) are left out. It gives no number for another size, nor for a size or quality left to the model.
+const OPENAI_SIZES = ["1024x1024", "1536x1024", "1024x1536"] as const;
+type OpenAiTokens = Readonly<Record<string, readonly [square: number, oblong: number]>>;
+const OPENAI_2_6: OpenAiTokens = { low: [824, 664], medium: [1449, 1132], high: [1756, 1372], xhigh: [3122, 2459], max: [7024, 5488] };
+const OPENAI_2_5: OpenAiTokens = { low: [196, 158], medium: [439, 343], high: [1756, 1372], xhigh: [3122, 2459], max: [7024, 5488] };
+const OPENAI_2: OpenAiTokens = { low: [196, 158], medium: [1756, 1372], high: [7024, 5488] };
+const OPENAI_TOKENS = { textIn: 5, textCached: 1.25, imageIn: 8, imageCached: 2, imageOut: 30 } as const;
+const openaiPrices = (table: OpenAiTokens): ImagePrice[] =>
+  Object.entries(table).flatMap(([quality, [square, oblong]]) =>
+    OPENAI_SIZES.map((size) => ({ usd: Math.round((size === "1024x1024" ? square : oblong) * OPENAI_TOKENS.imageOut) / 1e6, size, quality })));
+
 const OPENAI = {
-  provider: "openai", endpoint: "https://api.openai.com/v1", protocol: "openai-images", authKinds: ["api-key"], keyHeader: "authorization", readOn: READ,
+  provider: "openai", endpoint: "https://api.openai.com/v1", protocol: "openai-images", authKinds: ["api-key"], keyHeader: "authorization", readOn: "2026-12-30",
   takes: { images: 16, mask: true, maxImageBytes: 50 * 1024 * 1024, imageTypes: ["png", "webp", "jpeg"] },
-  sizes: { named: ["1024x1024", "1536x1024", "1024x1536"], custom: { multipleOf: 16, maxEdge: 3_840, minPixels: 655_360, maxPixels: 8_294_400, maxRatio: 3 } },
+  sizes: { named: OPENAI_SIZES, custom: { multipleOf: 16, maxEdge: 3_840, minPixels: 655_360, maxPixels: 8_294_400, maxRatio: 3 } },
   maxCount: 10, formats: ["png", "webp", "jpeg"], transparent: true, maxPromptChars: 32_000, streams: true, built: true,
-  price: [], tokens: { textIn: 5, textCached: 1.25, imageIn: 8, imageCached: 2, imageOut: 30 },
+  estimated: true, tokens: OPENAI_TOKENS,
 } as const satisfies Partial<ImageModelDescriptor>;
-const OPENAI_PAGES = ["https://developers.openai.com/api/docs/guides/image-generation", "https://developers.openai.com/api/docs/pricing", "https://developers.openai.com/api/docs/deprecations", "https://www.npmjs.com/package/openai/v/7.82.1"];
+const OPENAI_PAGES = ["https://developers.openai.com/api/docs/guides/image-generation?api=image", "https://developers.openai.com/api/docs/pricing", "https://developers.openai.com/api/docs/deprecations", "https://www.npmjs.com/package/openai/v/7.82.1"];
 const OPENAI_QUALITIES = ["low", "medium", "high", "xhigh", "max"] as const;
-const OPENAI_NOTE = "Billed by tokens: how many a picture takes depends on its size, quality and model, and the answer says so. A mask is a PNG of the first picture's size, under 4 MB. GIF and SVG are for accounts let into them.";
+const OPENAI_NOTE = "Billed by tokens: how many a picture takes depends on its size, quality and model, and the answer says so. A price per picture is OpenAI's estimate of the picture alone, at its three named sizes and a named quality: what goes in and unfinished pictures come on top, and it gives none for another size or for `auto`. A mask is a PNG of the first picture's size, under 4 MB. GIF and SVG are for accounts let into them.";
 
 const GOOGLE = {
   provider: "google", endpoint: "https://generativelanguage.googleapis.com", protocol: "google-generate-content", authKinds: ["api-key"], keyHeader: "x-goog-api-key", estimated: true, built: true, readOn: READ,
@@ -171,12 +183,12 @@ const IDEOGRAM = {
 // Stability AI has no row: it retired its image API on 10 December 2026 (https://docs.stability.ai/release-notes).
 
 export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
-  { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
-  { ...OPENAI, id: "openai/gpt-image-2.6-flare", upstreamId: "gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-flare", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
-  { ...OPENAI, id: "openai/gpt-image-2.5-sunburst", upstreamId: "gpt-image-2.5-sunburst", displayName: "GPT Image 2.5 Sunburst", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} Above 2560x1440 its sizes are experimental.` },
-  { ...OPENAI, id: "openai/gpt-image-2.5-flare", upstreamId: "gpt-image-2.5-flare", displayName: "GPT Image 2.5 Flare", qualities: OPENAI_QUALITIES, sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.5-flare", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} Above 2560x1440 its sizes are experimental.` },
+  { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, price: openaiPrices(OPENAI_2_6), sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
+  { ...OPENAI, id: "openai/gpt-image-2.6-flare", upstreamId: "gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", qualities: OPENAI_QUALITIES, price: openaiPrices(OPENAI_2_6), sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-flare", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
+  { ...OPENAI, id: "openai/gpt-image-2.5-sunburst", upstreamId: "gpt-image-2.5-sunburst", displayName: "GPT Image 2.5 Sunburst", qualities: OPENAI_QUALITIES, price: openaiPrices(OPENAI_2_5), sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} Above 2560x1440 its sizes are experimental.` },
+  { ...OPENAI, id: "openai/gpt-image-2.5-flare", upstreamId: "gpt-image-2.5-flare", displayName: "GPT Image 2.5 Flare", qualities: OPENAI_QUALITIES, price: openaiPrices(OPENAI_2_5), sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.5-flare", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} Above 2560x1440 its sizes are experimental.` },
   {
-    ...OPENAI, id: "openai/gpt-image-2", upstreamId: "gpt-image-2", displayName: "GPT Image 2", qualities: ["low", "medium", "high"], endsOn: "2027-02-10", successor: "gpt-image-2.6-sunburst",
+    ...OPENAI, id: "openai/gpt-image-2", upstreamId: "gpt-image-2", displayName: "GPT Image 2", qualities: ["low", "medium", "high"], price: openaiPrices(OPENAI_2), endsOn: "2027-02-10", successor: "gpt-image-2.6-sunburst",
     sources: ["https://developers.openai.com/api/docs/models/gpt-image-2", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} A see-through background is a preview here. Its page names gpt-image-2.6-flare as a successor too. gpt-image-1, 1-mini and 1.5, chatgpt-image-latest, dall-e-2 and dall-e-3 are shut down and have no row.`,
   },
   {

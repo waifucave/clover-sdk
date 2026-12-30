@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## Unreleased
+
+- OpenAI's image models have a price per picture (`estimated: true`): the output tokens its guide states for 1024x1024, 1536x1024 and 1024x1536 at each quality, at the row's price for them. `imagePluginHandlers`' `quote` gives it where both a size and a quality are named. It leaves out what goes in and unfinished pictures. For another size, or a size or quality left to the model, there is none.
+
 ## 0.0.168
 
 - `decide({ model, question, input })`: one question with a bounded answer, asked of a decision model: yes or no, one of `choices`, a `score` or a level of a `rubric`. It answers how likely each is, as far as the maker says, and what it cost. A question that is refused or comes out undecided has no `answer`, so it is never taken for a yes. A question is asked once and never again by itself.
