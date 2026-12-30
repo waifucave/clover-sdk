@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Next version (after 0.0.167)
+## 0.0.168
 
 - `decide({ model, question, input })`: one question with a bounded answer, asked of a decision model: yes or no, one of `choices`, a `score` or a level of a `rubric`. It answers how likely each is, as far as the maker says, and what it cost. A question that is refused or comes out undecided has no `answer`, so it is never taken for a yes. A question is asked once and never again by itself.
 - `DECISION_MODELS`: the decision models of OpenAI, Google, TypeSafe AI, Liquid AI, Cloudflare and Microsoft, those DeepInfra and OpenRouter serve, and two servers for the person's own machine (llama.cpp, Strands Decider). A list of its own: none of them shows among the chat models.
