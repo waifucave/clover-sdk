@@ -29,7 +29,7 @@ describe("the conversation catalogue", () => {
     }
   });
   test("what an hour costs, and the voices as their provider spells them", () => {
-    expect(CONVERSATION_MODELS.map((m) => conversationPriceAt(m, new Date("2026-12-23")))).toEqual([1, 3, 3, undefined, undefined, undefined, 4.8, 1.2, undefined, 5.4, 4.8, 4.8, undefined, undefined, undefined, 4.5, 4.5, undefined, undefined, undefined, 1.2, undefined, undefined, undefined, undefined, 7.5, undefined, undefined, undefined, undefined]);
+    expect(CONVERSATION_MODELS.map((m) => conversationPriceAt(m, new Date("2026-12-23")))).toEqual([1, 3, 3, undefined, undefined, undefined, 4.8, 1.2, undefined, 5.4, 4.8, 4.8, undefined, undefined, undefined, 4.5, 4.5, undefined, undefined, undefined, 1.2, undefined, undefined, undefined, undefined, undefined, 7.5, undefined, undefined, undefined, undefined, undefined]);
     const voices = conversationModelsOf("openai").find((m) => m.upstreamId === "gpt-live-1.2")!.voices;
     expect(voices.length).toBe(39);
     expect(voices.filter((v) => v.language === "es").map((v) => v.id)).toEqual(["calandria", "compas", "hornero", "luciernaga", "destello", "senda", "lino"]);

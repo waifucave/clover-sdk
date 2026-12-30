@@ -271,7 +271,7 @@ describe("Alibaba's Qwen Omni, in the Realtime protocol's older shape", () => {
     const { p } = await live("qwen3.8-omni-flash-realtime", { instructions: "Be brief." });
     expect([p.path, p.headers["authorization"]]).toEqual(["/api-ws/v1/realtime?model=qwen3.8-omni-flash-realtime", `Bearer ${KEY}`]);
     expect(p.got).toHaveLength(1);
-    expect(p.got[0]!.session).toMatchObject({ voice: "Tina", input_audio_format: "pcm", output_audio_format: "pcm", instructions: "Be brief.", turn_detection: { type: "server_vad" }, tools: [{ type: "function", function: { name: "ask_agent" } }] });
+    expect(p.got[0]!.session).toMatchObject({ voice: "Tina", input_audio_format: "pcm", output_audio_format: "pcm", instructions: "Be brief.", turn_detection: { type: "semantic_vad" }, input_audio_transcription: { model: "qwen3-asr-flash-realtime" }, tools: [{ type: "function", function: { name: "ask_agent" } }] });
     const from = Date.now();
     await until(() => p.sound.length >= 8);
     const sent = p.sound.reduce((n, m) => n + Buffer.from((m as Message).audio, "base64").length, 0);
@@ -306,7 +306,7 @@ describe("Alibaba's Qwen Omni, in the Realtime protocol's older shape", () => {
     expect(() => openConversation({ model: "alibaba/qwen3.8-omni-flash-realtime", apiKey: KEY, history: HISTORY, ...handlers })).toThrow("it takes no history");
   });
 
-  test("its sound and words by their older names; hushed, the rest isn't played and nothing is sent; its tokens are counted", async () => {
+  test("its sound and words by their older names; hushed, it is told to stop and the rest isn't played; its tokens are counted", async () => {
     const { p, h, c, of } = await live("qwen3.8-omni-flash-realtime");
     p.say({ type: "response.created", response: {} });
     p.say({ type: "response.audio_transcript.delta", item_id: "v1", delta: "It is " });
@@ -318,16 +318,65 @@ describe("Alibaba's Qwen Omni, in the Realtime protocol's older shape", () => {
     p.say({ type: "response.done", response: { status: "completed", usage: { input_tokens_details: { text_tokens: 1_000_000, audio_tokens: 1_000_000 }, output_tokens_details: { text_tokens: 1_000_000, audio_tokens: 1_000_000 } } } });
     await until(() => c.spent().costUsd! > 0);
     expect(c.spent().costUsd).toBeCloseTo(3.73, 6);
-    // Hushed before a sound of it came.
-    p.say({ type: "response.created", response: {} });
-    await Bun.sleep(30);
-    c.hush();
-    p.say({ type: "response.audio.delta", item_id: "v2", delta: b64(100) });
-    p.say({ type: "response.done", response: { status: "completed" } });
-    p.say({ type: "response.created", response: {} });
-    p.say({ type: "response.audio.delta", item_id: "v3", delta: b64(20) });
-    await until(() => h.audio > 400 * 48);
-    expect([h.audio, of("response.cancel"), of("conversation.item.truncate")]).toEqual([420 * 48, [], []]);
+    expect([h.audio, of("response.cancel").length, of("conversation.item.truncate")]).toEqual([400 * 48, 1, []]);
+  });
+});
+
+describe("others in the older shape: Qwen Audio, StepFun and Zhipu", () => {
+  const live = async (model: string, more: Partial<ConversationRequest> = {}) => {
+    const p = provider({ type: "session.created", session: {} }, (m, say) => { if (m.type === "session.update") say({ type: "session.updated", session: {} }); });
+    const { h, handlers } = host();
+    const c = openConversation({ model, baseUrl: p.url, apiKey: KEY, ...handlers, ...more });
+    await c.ready;
+    return { p, h, c, of: (type: string) => p.got.filter((m) => m.type === type) };
+  };
+  const items = (p: { got: Message[] }) => p.got.filter((m) => m.type === "conversation.item.create").map((m) => m.item as Message);
+
+  test("Qwen Audio has the workspace's own address, and can be told what the agent says by itself, as a message", async () => {
+    const { handlers } = host();
+    expect(() => openConversation({ model: "alibaba/qwen-audio-3.1-realtime-plus", apiKey: KEY, ...handlers })).toThrow("<workspace>");
+    const { p, c, of } = await live("alibaba/qwen-audio-3.1-realtime-plus");
+    expect([p.path, p.got[0]!.session.turn_detection, p.got[0]!.session.voice]).toEqual(["/api-ws/v1/realtime?model=qwen-audio-3.1-realtime-plus", { type: "smart_turn_v2" }, "longanqian_v3.1"]);
+    const a = c.answer();
+    a.say("The build is done.");
+    a.end();
+    await until(() => of("response.create").length === 1);
+    expect(items(p)[0]).toMatchObject({ type: "message", role: "user", content: [{ type: "input_text", text: expect.stringContaining("not the person speaking") }] });
+  });
+
+  test("StepFun: what was said before, its tool in its own shape, a quick answer as the call's result, and the hour's price", async () => {
+    const { p, h, c, of } = await live("stepfun-intl/stepaudio-3-realtime", { instructions: "Be brief.", history: HISTORY });
+    expect([p.path, p.headers["authorization"]]).toEqual(["/v1/realtime?model=stepaudio-3-realtime", `Bearer ${KEY}`]);
+    expect(p.got[0]!.session).toMatchObject({ modalities: ["text", "audio"], voice: "jingdiannvsheng", input_audio_format: "pcm16", output_audio_format: "pcm16", turn_detection: { type: "server_vad" }, tools: [{ type: "function", function: { name: "ask_agent" } }] });
+    await until(() => items(p).length === 2);
+    expect(items(p).map((i) => [i.role, i.content[0].type])).toEqual([["user", "input_text"], ["assistant", "text"]]);
+    p.say({ type: "response.function_call_arguments.done", call_id: "c1", name: "ask_agent", arguments: "{\"request\":\"Look.\"}" });
+    await until(() => h.asks.length === 1);
+    const a = c.answer("c1");
+    a.say("Seen.");
+    a.end();
+    await until(() => of("response.create").length === 1);
+    expect(items(p).at(-1)).toEqual({ type: "function_call_output", call_id: "c1", output: "Seen." });
+    expect(c.spent().costUsd).toBeCloseTo((c.spent().seconds * 7.5) / 3600, 10);
+  });
+
+  test("Zhipu: the model in its settings, calls that have no id, a promise and then the answer as a message; its price isn't in dollars", async () => {
+    const { p, h, c, of } = await live("zhipu/glm-realtime-air");
+    expect([p.path, p.headers["authorization"]]).toEqual(["/api/paas/v4/realtime", `Bearer ${KEY}`]);
+    expect(p.got[0]!.session).toMatchObject({ model: "glm-realtime-air", voice: "tongtong", input_audio_format: "pcm24", output_audio_format: "pcm", tools: [{ type: "function", name: "ask_agent" }], beta_fields: { chat_mode: "audio" } });
+    p.say({ type: "response.function_call_arguments.done", event_id: "ev1", response_id: "r1", name: "ask_agent", arguments: "{\"request\":\"Look.\"}" });
+    await until(() => h.asks.length === 1);
+    expect(h.asks[0]!.id).toBe("ev1");
+    await until(() => items(p).length === 1);
+    expect(items(p)[0]).toEqual({ type: "function_call_output", object: "realtime.item", output: expect.stringContaining("being worked on") });
+    p.say({ type: "response.created" });
+    p.say({ type: "response.done", response: { status: "completed", usage: { total_tokens: 0 } } });
+    const a = c.answer("ev1");
+    a.say("Seen.");
+    a.end();
+    await until(() => of("response.create").length === 2 || items(p).length === 2);
+    expect(items(p)[1]).toMatchObject({ role: "system", content: [{ type: "input_text", text: expect.stringContaining("Seen.") }] });
+    expect("costUsd" in c.spent()).toBe(false);
   });
 });
 
@@ -382,5 +431,5 @@ describe("the Realtime protocol at Azure and Inworld", () => {
 
 test("listed and not spoken with: the makers whose way in doesn't fit a host's keyed socket, and a model another has replaced", () => {
   const { handlers } = host();
-  for (const model of ["alibaba/qwen-audio-3.1-realtime-plus", "stepfun-intl/stepaudio-3-realtime", "zhipu/glm-realtime-flash", "qianfan/qianfan-realtime-flex-v1", "volcengine/doubao-seed-realtime-1.0", "bedrock/amazon.nova-2-5-sonic", "meta/muse-realtime-voice-1.0", "google/gemini-4-live"]) expect(() => openConversation({ model, apiKey: KEY, ...handlers })).toThrow("isn't spoken with here");
+  for (const model of ["qianfan/qianfan-realtime-flex-v1", "volcengine/doubao-seed-realtime-1.0", "bedrock/amazon.nova-2-5-sonic", "meta/muse-realtime-voice-1.0", "google/gemini-4-live"]) expect(() => openConversation({ model, apiKey: KEY, ...handlers })).toThrow("isn't spoken with here");
 });
