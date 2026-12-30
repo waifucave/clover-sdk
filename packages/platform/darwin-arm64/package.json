@@ -1,6 +1,6 @@
 {
   "name": "@waifucave/clover-agent-sdk-darwin-arm64",
-  "version": "0.0.166",
+  "version": "0.0.167",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -29,6 +29,7 @@
     "access": "public"
   },
   "winter": {
+    "configFile": true,
     "publish": {
       "npm": true
     }

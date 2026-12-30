@@ -59,7 +59,7 @@ export { createMessagingToolHandlers, toolUseIdFromExtra, VENDOR_TOOL_USE_ID_MET
 export type { WinterToolCaller, WinterToolResult, WinterToolHandler, MessagingToolHandlers } from "./messaging-handlers.ts";
 
 // --- the advisor (ruling P-6) ---------------------------------------------------------------------
-export { ADVISOR_DEFAULT_MAX_CHARS, OPAQUE_MARKERS, stripOpaqueMarkers, assembleReviewerMessages, createAdvisorToolHandler, transcriptSourceForSessionKey } from "./advisor.ts";
+export { ADVISOR_DEFAULT_MAX_CHARS, ADVISOR_DEFAULT_TIMEOUT_MS, OPAQUE_MARKERS, stripOpaqueMarkers, assembleReviewerMessages, createAdvisorToolHandler, transcriptSourceForSessionKey } from "./advisor.ts";
 export type { TranscriptEntry, TranscriptSource, AdvisorReviewerRequest, AdvisorReviewerTurn, AdvisorReviewer, ResolvedReviewer, ReviewerResolver, AdvisorToolDeps } from "./advisor.ts";
 
 // --- pass-through re-exports, so a `/tools` consumer needs ONE import ------------------------------

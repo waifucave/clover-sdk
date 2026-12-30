@@ -9,6 +9,7 @@
 //
 // P1 scope: only the MAIN chain (isSidechain: false) at message boundaries — no init/lifecycle
 // frames, no subagent transcripts, no resume (Task 9).
+import { lostBackgroundWork, type LostBackgroundWork } from "./lost-background-work.ts";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { RuntimeConfig, PermissionUpdate, RuleSource } from "@waifucave/clover-agent-sdk";
@@ -1111,7 +1112,7 @@ export class TranscriptWriter implements SessionPersistence {
 // `bun test` — never compiled — so a real fs read there is safe) gets the same drift protection
 // without touching the compiled path at all. verify:compiled is the proof this constant survives
 // the real compiled binary unchanged.
-export const RUNTIME_ENGINE_VERSION = "0.0.166";
+export const RUNTIME_ENGINE_VERSION = "0.0.167";
 
 // Task 9: what runEngine actually needs once resume/continue/fork/resumeSessionAt (or none of them)
 // have been resolved — a persistence sink (or none, when persistSession:false), the prior
@@ -1123,6 +1124,8 @@ export interface ResolvedEngineSession {
   config: RuntimeConfig;
   store: SessionPersistence | undefined;
   initialMessages: ProviderMessage[];
+  /** On a resume: the background work the conversation still waits for, gone with the process that ran it. */
+  lostBackgroundWork?: LostBackgroundWork[];
   // Task 11 (WS-07 §9): undefined exactly when `store` is undefined (persistSession:false) — a
   // durable approval has nowhere to survive a process exit without a real session store either, so
   // the two are deliberately tied to the same condition rather than independently configurable.
@@ -1546,6 +1549,7 @@ export async function resolveEngineSession(opts: {
   // in the same order, so "the last N conversational entries" means the same thing on both sides.
   const writer = buildWriter({ store, projectKey: targetProjectKey, sessionId: targetSessionId, cwd: config.cwd, initialParentUuid, winterHome: durableRoot, initialConversationalUuids });
   const effectiveConfig: RuntimeConfig = { ...config, sessionId: targetSessionId };
+  const lost = lostBackgroundWork(chainEntries, file);
   // Task 11 (WS-07 §9): the SAME (durableRoot, targetProjectKey, targetSessionId) triple the writer
   // above just used — a deferred call from an EARLIER run of this exact session has its approvals
   // file right there, store-adjacent; engine.ts's own resume-consumption step (runEngine, before the
@@ -1553,7 +1557,7 @@ export async function resolveEngineSession(opts: {
   const guard = durableOperationGuard(store, durableRoot, { projectKey: targetProjectKey, sessionId: targetSessionId });
   const approvalStore = createFileDurableApprovalStore({ winterHome: durableRoot, projectKey: targetProjectKey, sessionId: targetSessionId }, guard);
   const autoStateStore = createFileAutoCounterStore({ winterHome: durableRoot, projectKey: targetProjectKey, sessionId: targetSessionId }, guard);
-  return { config: effectiveConfig, store: writer, initialMessages, approvalStore, autoStateStore, ...heldFor(targetProjectKey, targetSessionId, transcriptHostInputIds(rawEntries)) };
+  return { config: effectiveConfig, store: writer, initialMessages, ...(lost.length > 0 ? { lostBackgroundWork: lost } : {}), approvalStore, autoStateStore, ...heldFor(targetProjectKey, targetSessionId, transcriptHostInputIds(rawEntries)) };
 }
 
 // main.ts's own production policy: config.winterHome (an explicit per-run override — RuntimeConfig

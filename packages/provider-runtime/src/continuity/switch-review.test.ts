@@ -192,6 +192,20 @@ describe("reviewModelSwitch (W18-20/21)", () => {
     expect(review.skipped).toBe("no-source-turns");
   });
 
+  test("a compaction boundary whose summary is not in the file cuts nothing: the turns before it still count", () => {
+    const entries: SessionStoreEntry[] = [
+      { type: "user", uuid: "u1", parentUuid: null, message: { role: "user", content: "old turn" } },
+      { type: "assistant", uuid: "a1", parentUuid: "u1", message: { role: "assistant", content: [{ type: "text", text: "old reply" }] } },
+      { type: "system", subtype: "compact_boundary", uuid: "b1", parentUuid: null, logicalParentUuid: "a1", compactMetadata: { trigger: "auto", preTokens: 1 } },
+    ];
+    const records = [origin("a1", GPT.providerId, GPT.modelKey, GPT.family)];
+    const next: SessionStoreEntry = { type: "user", uuid: "u2", parentUuid: "b1", message: { role: "user", content: "next" } };
+    for (const file of [entries, [...entries, next]]) {
+      expect(switchFactsFor({ entries: file, sidecarRecords: records, from: GPT }).sourceTurns).toBe(1);
+      expect(reviewModelSwitch({ entries: file, sidecarRecords: records, from: GPT, to: CLAUDE }).skipped).toBeUndefined();
+    }
+  });
+
   test("WS-23: `truncated` (reasoning trimmed to fit) is accepted and no longer a loss -- the reasoning stays with the source", () => {
     const entries = oneTurnEntries("a1");
     const records = [origin("a1", DEEPSEEK.providerId, DEEPSEEK.modelKey, DEEPSEEK.family), summary("a1", "the whole raw trace", "exposed", true)];

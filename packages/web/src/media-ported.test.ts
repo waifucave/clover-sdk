@@ -170,6 +170,28 @@ describe("run and fetchToFile", () => {
     expect(Date.now() - started).toBeLessThan(6_000);
   });
 
+  test("run answers a child it stopped with what it had written, though its end is seen before its output is read", async () => {
+    // Node looks for every ended child when any one ends: while the first child's output keeps this process busy, the
+    // second writes and is stopped, and its end is then seen before its pipe is. (Bun looks at the pipe first.)
+    const busy = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    const ac = new AbortController();
+    const first = run(process.execPath, ["-e", "process.stdout.write('a')"], { onStdout: () => { busy(1_500); ac.abort(); busy(300); } });
+    const second = run(process.execPath, ["-e", "setTimeout(() => process.stdout.write('b'.repeat(30000) + 'END'), 400); setTimeout(()=>{}, 60000)"], { signal: ac.signal });
+    busy(300);
+    const [, r] = await Promise.all([first, second]);
+    expect(r.code).not.toBe(0);
+    expect([r.stdout.length, r.stdout.slice(-3)]).toEqual([30_003, "END"]);
+  });
+
+  test("run answers a child it stopped within a moment, though a program that child started keeps writing", async () => {
+    const chatter = "setInterval(() => process.stdout.write('x'), 5); setTimeout(() => process.exit(), 8000)";
+    const script = `require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(chatter)}], { stdio: 'inherit' }); setTimeout(()=>{}, 60000)`;
+    const started = Date.now();
+    const r = await run(process.execPath, ["-e", script], { timeoutMs: 1_000 });
+    expect(r.code).not.toBe(0);
+    expect(Date.now() - started).toBeLessThan(6_000);
+  });
+
   test("run with a timeout too long for a timer runs to its end", async () => {
     const r = await run(process.execPath, ["-e", "setTimeout(() => console.log('done'), 300)"], { timeoutMs: 2 ** 31 });
     expect([r.stdout.trim(), r.code]).toEqual(["done", 0]);

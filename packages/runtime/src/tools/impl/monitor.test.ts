@@ -767,3 +767,18 @@ describe("Monitor executor: command half", () => {
     expect(res.isError).toBe(true);
   });
 });
+
+describe("Monitor: a working folder that no longer exists", () => {
+  test("the command is not started and the session moves to a folder that exists", async () => {
+    const root = proj();
+    const base = fakeCtx({ cwd: join(root, "gone"), sandboxSettings: { enabled: false } });
+    const moves: string[] = [];
+    const frames: unknown[] = [];
+    const ctx: ToolExecutionContext = { ...base, emitFrame: (f) => frames.push(f), session: { ...base.session, getSessionRoot: () => root, setCwd: (next) => void moves.push(next) } };
+    const result = await monitor()({ description: "watch", timeout_ms: 5000, persistent: false, command: "echo hi" }, ctx);
+    expect(result.isError).toBe(true);
+    expect(result.output).toBe(`Error: the working folder '${join(root, "gone")}' no longer exists, so the command was not run. The working folder is now '${root}'. Run the command again from there if it still applies.`);
+    expect(moves).toEqual([root]);
+    expect(frames).toEqual([]);
+  });
+});

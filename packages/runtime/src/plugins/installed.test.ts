@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readInstalledPlugins, resolveEnabledPlugins } from "./installed.ts";
+import { describeUnresolvedEnabledPlugins, readInstalledPlugins, resolveEnabledPlugins } from "./installed.ts";
 
 function tempPluginsRoot(): string {
   return mkdtempSync(join(tmpdir(), "winter-installed-plugins-test-"));
@@ -245,6 +245,100 @@ describe("resolveEnabledPlugins: a DIRECTORY marketplace resolves in place with 
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(marketplaceDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("resolveEnabledPlugins: entries that are not objects", () => {
+  test("a null entry in known_marketplaces.json is skipped over and the other marketplaces still resolve", () => {
+    const root = tempPluginsRoot();
+    const marketplaceDir = mkdtempSync(join(tmpdir(), "winter-installed-marketplace-"));
+    try {
+      mkdirSync(join(marketplaceDir, ".claude-plugin"), { recursive: true });
+      writeFileSync(join(marketplaceDir, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "m", plugins: [{ name: "p", source: "./plugins/p" }] }));
+      writeFileSync(join(root, "known_marketplaces.json"), JSON.stringify({ empty: null, text: "notes", m: { source: { source: "directory", path: marketplaceDir }, installLocation: marketplaceDir } }));
+      expect(resolveEnabledPlugins(root, { "p@m": true, "p@empty": true })).toEqual([{ id: "p@m", installPath: join(marketplaceDir, "plugins", "p"), scope: "user" }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(marketplaceDir, { recursive: true, force: true });
+    }
+  });
+
+  test("a null entry in a marketplace's plugin list is skipped over and the other plugins still resolve", () => {
+    const root = tempPluginsRoot();
+    const marketplaceDir = mkdtempSync(join(tmpdir(), "winter-installed-marketplace-"));
+    try {
+      mkdirSync(join(marketplaceDir, ".claude-plugin"), { recursive: true });
+      writeFileSync(join(marketplaceDir, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "m", plugins: [null, "notes", { name: "p", source: "./plugins/p" }] }));
+      writeFileSync(join(root, "known_marketplaces.json"), JSON.stringify({ m: { source: { source: "directory", path: marketplaceDir }, installLocation: marketplaceDir } }));
+      expect(resolveEnabledPlugins(root, { "p@m": true, "q@m": true })).toEqual([{ id: "p@m", installPath: join(marketplaceDir, "plugins", "p"), scope: "user" }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(marketplaceDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("plugin registry files that start with a byte-order mark", () => {
+  test("installed_plugins.json is read like one without", () => {
+    const root = tempPluginsRoot();
+    try {
+      writeFileSync(join(root, "installed_plugins.json"), "\uFEFF" + JSON.stringify({ version: 2, plugins: { "p@m": [{ scope: "user", installPath: "/plugins/p" }] } }));
+      expect(readInstalledPlugins(root)).toEqual([{ id: "p@m", installPath: "/plugins/p", scope: "user" }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("known_marketplaces.json and a marketplace manifest are read like ones without", () => {
+    const root = tempPluginsRoot();
+    const marketplaceDir = mkdtempSync(join(tmpdir(), "winter-installed-marketplace-"));
+    try {
+      mkdirSync(join(marketplaceDir, ".claude-plugin"), { recursive: true });
+      writeFileSync(join(marketplaceDir, ".claude-plugin", "marketplace.json"), "\uFEFF" + JSON.stringify({ name: "m", plugins: [{ name: "p", source: "./plugins/p" }] }));
+      writeFileSync(join(root, "known_marketplaces.json"), "\uFEFF" + JSON.stringify({ m: { source: { source: "directory", path: marketplaceDir }, installLocation: marketplaceDir } }));
+      expect(resolveEnabledPlugins(root, { "p@m": true })).toEqual([{ id: "p@m", installPath: join(marketplaceDir, "plugins", "p"), scope: "user" }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(marketplaceDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("describeUnresolvedEnabledPlugins: what was enabled and not loaded", () => {
+  const describeFor = (root: string, enabled: Record<string, boolean>): string[] => describeUnresolvedEnabledPlugins(root, enabled, resolveEnabledPlugins(root, enabled));
+
+  test("every enabled plugin that is installed leaves nothing to say", () => {
+    const root = tempPluginsRoot();
+    try {
+      writeInstalled(root, { "p@m": [{ scope: "user", installPath: "/plugins/p" }] });
+      expect(describeFor(root, { "p@m": true, "off@m": false })).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("an enabled plugin with no install record is named", () => {
+    const root = tempPluginsRoot();
+    try {
+      writeInstalled(root, { "p@m": [{ scope: "user", installPath: "/plugins/p" }] });
+      expect(describeFor(root, { "p@m": true, "absent@m": true })).toEqual(['plugin "absent@m" is enabled in settings but is not installed, so it was not loaded']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a half-written install registry is reported with its path, and so is each plugin it hid", () => {
+    const root = tempPluginsRoot();
+    try {
+      mkdirSync(root, { recursive: true });
+      writeFileSync(join(root, "installed_plugins.json"), '{"version":2,"plugins":{"p@m":[{"scope":"us');
+      const warnings = describeFor(root, { "p@m": true });
+      expect(warnings).toHaveLength(2);
+      expect(warnings[0]).toContain(`the plugin install registry ${join(root, "installed_plugins.json")} is not valid JSON`);
+      expect(warnings[1]).toBe('plugin "p@m" is enabled in settings but is not installed, so it was not loaded');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

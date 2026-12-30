@@ -158,7 +158,7 @@ import { resolveBuiltinCommand, looksLikeCommand, type CommandResolver } from ".
 // integration recipe in its own report, and could not perform the integration itself: the
 // elicitation sender it needs is `bridge`, which is a closure-local value inside THIS function --
 // there is no seam exposing it outward, so main.ts structurally cannot construct one.
-import { createMcpLifecycle, FIRST_TURN_MCP_WAIT_DEFAULT_MS, firstTurnMcpWaitDeadlineMs, isMcpImageItem, mcpResultWithImages, resolveMcpServerSources, registerSessionMcpLifecycle, type McpLifecycle, type McpServerSource } from "./mcp/lifecycle.ts";
+import { createMcpLifecycle, FIRST_TURN_MCP_WAIT_DEFAULT_MS, firstTurnMcpWaitDeadlineMs, isMcpImageItem, mcpResultWithImages, resolveMcpServerSources, rejectedMcpServerWarnings, registerSessionMcpLifecycle, unusableMcpServerWarnings, type McpLifecycle, type McpServerSource } from "./mcp/lifecycle.ts";
 import { createElicitationAsker } from "./mcp/elicitation.ts";
 // WS-25 (MCP OAuth): the session's sign-ins, the needs-auth call hint and the needs-auth notice.
 import { mcpInstructionsDelta } from "./mcp/instructions.ts";
@@ -170,7 +170,7 @@ import type { HostCredentialChannel } from "./provider/host-credentials.ts";
 import { bindRestoredChildren, drainRestoredChildren } from "./subagents/restore.ts";
 import { resolveRealTarget } from "./permissions/paths.ts";
 import { liveSandboxes } from "./subagents/live-sandbox.ts";
-import { getChildEngineFactory, transformChildFrame, type ChildHandle, type ChildEngineDeps, type ChildInheritance, type ParentMcpState, type ParentRuleMirror, type SpawnChildRequest } from "./subagents/child-handle.ts";
+import { getChildEngineFactory, transformChildFrame, type ChildHandle, type ChildSessionRecord, type ChildEngineDeps, type ChildInheritance, type ParentMcpState, type ParentRuleMirror, type SpawnChildRequest } from "./subagents/child-handle.ts";
 // Phase 4 Task 8: the process-level default messaging runtime Lane D's three tool executors read --
 // see that function's own header for why it is process-level and why the roster is contributed
 // per-run rather than the runtime being rebuilt per-run.
@@ -384,8 +384,10 @@ import { configureBackgroundTaskRoot } from "./tools/background-tasks.ts";
 // Task-frames parity (2026-09-17 contract §7): the ONE read this hook needs to tell a foreground
 // task's own notification apart from a background one -- see the `emitFrame` closure below for why.
 import { stopOwnTask } from "./tools/impl/task-stop.ts";
+import { trackResumedAgent } from "./tools/impl/agent.ts";
 import { HOST_RUN_COMMAND_SUBTYPE, HostRunCommandRefusal, hostCallTellsModel, parseHostRunCommand, runHostCommand, type HostRunCommandDeps, type HostRunCommandRequest } from "./tools/host-run-command.ts";
-import { getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, listRunningTasks, toBackgroundTasksChangedEntry } from "./tools/impl/background-task-runtime.ts";
+import { dependsOnWorkingFolder, notRunFolderGone } from "./tools/working-folder.ts";
+import { AGENT_ENDED_WITH_STARTER_SUMMARY, getTask, stopSessionShellTasks, listSessionRunningTasks, sweepSessionBackgroundTasks, backgroundTaskSnapshot } from "./tools/impl/background-task-runtime.ts";
 import { sessionTempDir, type SessionTempDirPaths } from "./paths/temp.ts";
 // Task 8 (P3 close-out, "Settings threading" MUST): the resolved-once-per-run fallback every real
 // executor (bash.ts, monitor.ts) used to hardcode as a module constant -- see
@@ -1707,6 +1709,8 @@ export interface EngineOptions {
   // construction (main.ts, testing.ts) — Ruling P1-B's storage-agnostic engine holds exactly as
   // before; it just gains one more plain-data input.
   initialMessages?: ProviderMessage[];
+  /** Beside it: background work the resumed conversation still waits for (store/lost-background-work.ts). Told to the model once, with the first prompt. */
+  lostBackgroundWork?: ReadonlyArray<{ taskId: string; notification: string }>;
   // Task 11 (WS-07 §9): where a `defer` decision parks (record/respond/pendingFor/revalidate/...)
   // and where this run's own resume-consumption step (below) looks for a matching allowed/denied/
   // expired/cancelled record to fold back into a deferred marker it finds in `initialMessages`.
@@ -2866,7 +2870,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const swept = stopSessionShellTasks({ sessionId: config.sessionId, ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) });
     if (swept.length > 0) {
       try {
-        output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: config.sessionId } });
+        output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: backgroundTaskSnapshot(config.sessionId), uuid: randomUUID(), session_id: config.sessionId } });
       } catch {
         /* a torn-down or already-ended sink at teardown is not an error */
       }
@@ -3543,6 +3547,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // ever touched -- which is always, for every one of this engine's ~1272 pre-existing tests (they
   // supply their own `tools` and never reach the registry's `session` seam at all).
   let currentCwd = config.cwd;
+  // Set when a shell call found the working folder gone (tools/working-folder.ts): where the session moves once every
+  // call of the model message in hand is answered. While it is set, that message's calls that depend on the folder are refused.
+  let cwdAfterRound: string | undefined;
   const requiredContext = systemPromptAssembler?.requiredContext;
   let requiredContextAttempt = 0;
   const currentRequiredSnapshot = (purpose: "generation" | "compaction", signal?: AbortSignal) =>
@@ -3903,6 +3910,15 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         const forwarded = transformChildFrame(frame, correlation, config.forwardSubagentText === true);
         if (forwarded !== null) output.write(forwarded);
       },
+      onChildResumed: (handle, prompt) => {
+        const request = handle.record.execution?.request;
+        const subagentType = childDescriptions.get(handle.record.id)?.subagentType ?? request?.agentType;
+        return trackResumedAgent(
+          { sessionId: config.sessionId, emitFrame: emitToolFrame, ...(config.agentId !== undefined ? { agentId: config.agentId } : {}) },
+          handle,
+          { description: childDescriptions.get(handle.record.id)?.description ?? describeRestoredChild(handle.record), prompt, ...(subagentType !== undefined ? { subagentType } : {}) },
+        );
+      },
       // Phase 4 Task 8 (rider 19, RULING P4-I): see childResponseHandlers' own declaration.
       registerChildResponseHandler: (handle: (frame: ControlResponseFrame) => boolean): (() => void) => {
         childResponseHandlers.push(handle);
@@ -4010,6 +4026,18 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       // The session's live sandbox settings, so a child started later (and one running) reads the host's current write roots.
       getParentSandbox: () => sessionSandbox as never,
     });
+  }
+  /** What each child this run spawned was started for, by agent id. */
+  const childDescriptions = new Map<string, { description: string; subagentType?: string }>();
+  /** A child restored from the store: its record does not hold the description, the Agent call that started it does, while the history still has that call. */
+  function describeRestoredChild(record: ChildSessionRecord): string {
+    for (const message of messages) {
+      if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
+      const call = message.content.find((b) => b.type === "tool_use" && b.id === record.parentToolUseId);
+      const description = call !== undefined ? (call as { input?: { description?: unknown } }).input?.description : undefined;
+      if (typeof description === "string") return description;
+    }
+    return record.execution?.request.name ?? record.id;
   }
   const childRoster: ChildHandle[] = [...(opts.restoredChildren ?? [])];
   let childContextEnding = false;
@@ -4366,16 +4394,37 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   };
 
   // Store failures are auxiliary, never turn-fatal (WS-03 §11 — a mirror failure becomes a
-  // `mirror_error` event, not a retroactive turn failure). P1 has no such event to emit yet, so
-  // this just swallows; a future WS-03 §11/WS-16 mirror-layer task is expected to route the catch
-  // body to that event (T8 fix-wave: this comment previously, and now stale-ly, said "Task 8 is
-  // expected to" — Task 8 shipped without adding it; re-pointed at its real future owner).
+  // `mirror_error` event, not a retroactive turn failure). For the CONVERSATION's own entries the
+  // host is told, in the notice shape it already shows (`informational`, level `warning`): once when
+  // writes begin to fail, and again only after one has succeeded in between. Every other kind of
+  // record stays silent.
+  let conversationUnsaved = false;
+  const conversationWritten = (): void => {
+    conversationUnsaved = false;
+  };
+  const conversationNotWritten = (err: unknown): void => {
+    if (conversationUnsaved) return;
+    conversationUnsaved = true;
+    const why = err instanceof Error ? err.message : String(err);
+    output.write({
+      type: "data",
+      message: {
+        type: "system",
+        subtype: "informational",
+        content: `This conversation is no longer being saved: ${why}. The session goes on, but what is said until a write succeeds again will be missing when it is resumed.`,
+        level: "warning",
+        uuid: randomUUID(),
+        session_id: config.sessionId,
+      },
+    });
+  };
   const recordUser = async (content: string | ContentBlock[], opts?: UserEntryMeta): Promise<void> => {
     if (!store) return;
     try {
       await store.recordUserEntry(content, opts);
-    } catch {
-      /* auxiliary — see comment above */
+      conversationWritten();
+    } catch (err) {
+      conversationNotWritten(err);
     }
   };
   /**
@@ -4550,8 +4599,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     }
     try {
       await store.recordAssistantEntry(persisted, { uuid, ...(effortInSidecar ? {} : (effortStamp ?? {})) });
-    } catch {
-      /* auxiliary — see comment above */
+      conversationWritten();
+    } catch (err) {
+      conversationNotWritten(err);
     }
     // RETURNED so the IN-MEMORY message can carry the same anchor the sidecar record names. Without
     // it a live session's history and the same session's RESUMED history would disagree on every
@@ -5157,6 +5207,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         setCwd(p: string): void {
           currentCwd = p;
         },
+        moveAfterRound(p: string): void {
+          cwdAfterRound = p;
+        },
+        movingAfterRound(): string | undefined {
+          return cwdAfterRound;
+        },
         addBoundedRoot(p: string): void {
           extraBoundedRoots.push(p);
         },
@@ -5210,6 +5266,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           const inheritance = buildChildInheritance(req);
           const handle = await deps.spawn(req, inheritance);
           childRoster.push(handle);
+          if (req.description !== undefined) childDescriptions.set(handle.record.id, { description: req.description, ...(req.agentType !== undefined ? { subagentType: req.agentType } : {}) });
           // Fix wave (I5): a BACKGROUND child deliberately outlives the call that spawned it (it is
           // tracked by the background-task registry and reachable by TaskStop); a FOREGROUND child
           // is owned by this turn, so an interrupt must take it down with the call that was
@@ -5588,6 +5645,11 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // reporting channel Phase 4 does not have), and with a single explicit source `shadowed` is
     // empty by construction. A rejected entry simply never becomes a slot -- it is absent from
     // `mcp_servers`, which is itself an observable signal. Recorded as a P5 carry.
+    //
+    // Each rejected entry, and each listed one whose config can never be connected, is named once on
+    // stderr (never stdout, the frame stream), with its origin and reason. Resolution runs once per
+    // engine, so the lines are not repeated.
+    for (const line of [...rejectedMcpServerWarnings(resolvedSources.rejected), ...unusableMcpServerWarnings(resolvedSources.resolved)]) console.error(line);
     mcpLifecycle = createMcpLifecycle({
       servers: resolvedSources.resolved,
       envConfig: mcpEnvConfig,
@@ -6865,7 +6927,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (store === undefined) return;
     try {
       await store.recordUserEntry(text, { origin: { kind: "host-input", inputId } });
-    } catch {
+      conversationWritten();
+    } catch (err) {
+      conversationNotWritten(err);
       return; // auxiliary, like every store write: the journal keeps it `committed` and the restart dedupe decides
     }
     markJournalInputAppended(inputId);
@@ -7139,7 +7203,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           // a final turn -- which is why it continues rather than breaks.
           sweepSessionBackgroundTasks(sessionOwner());
           try {
-            output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: config.sessionId } });
+            output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: backgroundTaskSnapshot(config.sessionId), uuid: randomUUID(), session_id: config.sessionId } });
           } catch {
             /* a closed sink during wind-down is not an error */
           }
@@ -8687,8 +8751,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       };
       try {
         boundaryWrite = (await store.recordCompactBoundary(boundaryRecord)) ?? undefined;
-      } catch {
-        /* auxiliary, exactly like recordUser/recordAssistant -- a store failure is never turn-fatal */
+        conversationWritten();
+      } catch (err) {
+        conversationNotWritten(err);
       }
     }
 
@@ -9266,8 +9331,9 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (store?.recordAttachmentEntry === undefined) return;
     try {
       await store.recordAttachmentEntry(attachment);
-    } catch {
-      /* auxiliary, exactly like recordUser/recordAssistant -- a store failure is never turn-fatal */
+      conversationWritten();
+    } catch (err) {
+      conversationNotWritten(err);
     }
   };
 
@@ -9278,6 +9344,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
    * request builder then places it where claude does. Order: the agent listing, the skill listing,
    * the date change, the plan-mode notice (WS-24 I-1), then any host/lane producers.
    */
+  const untoldLostWork = [...(opts.lostBackgroundWork ?? [])];
   const scanAttachments = async (phase: "turn-start" | "tool-round" | "compaction"): Promise<void> => {
     const produced: AttachmentPayload[] = [];
     // R5-16: the built-in attachments are AUTHORED text (context/*), so they ride only when an
@@ -9341,6 +9408,16 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     // scans deliberately do NOT drain: a notification that arrives while the engine is idle starts
     // its own turn (`pumpNotifications`), and draining it at turn start instead would silently
     // attach it to whatever the host asked next.
+    // A resumed session's lost background work, with the first prompt: never a turn of its own. Work this very
+    // process still runs (a session resumed inside its host's process) is not lost.
+    if (phase === "turn-start" && untoldLostWork.length > 0) {
+      const lost = untoldLostWork.splice(0).filter((work) => getTask(work.taskId)?.status !== "running");
+      const attachment = taskNotificationAttachment(
+        lost.map((work) => ({ value: work.notification, taskId: work.taskId, priority: "next" as const, queuedAt: 0 })),
+        { inHumanTurn: !turnStartedByNotification, ...notificationPreambleOpts },
+      );
+      if (attachment !== undefined) produced.push(attachment);
+    }
     if (phase === "tool-round") {
       // `inHumanTurn` is what picks between claude's two anti-injection preambles: inside a turn the
       // HOST started, the user's own message is real input and the preamble says so; inside a turn a
@@ -11416,6 +11493,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
           record({ type: "tool_result", tool_use_id: call.id, content: "This call did not run. Send it again with complete, valid JSON arguments.", is_error: true });
           return "next";
         }
+        // An earlier call of this message found the working folder gone: a call written for that folder is not run, and
+        // nobody is asked about it.
+        if (cwdAfterRound !== undefined && dependsOnWorkingFolder(call.name, call.input)) {
+          record({ type: "tool_result", tool_use_id: call.id, content: notRunFolderGone(currentCwd, call.name === "Bash" || call.name === "PowerShell" || call.name === "Monitor" ? "command" : "call"), is_error: true });
+          return "next";
+        }
         // --- Phase 5 Task 3 (R5-10): the host-generated StructuredOutput tool -----------------------
         //
         // Handled BEFORE every other execution-boundary check, and deliberately outside the try:
@@ -11940,6 +12023,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         const resolvedName = currentToolName(emitted.name);
         const call = resolvedName !== emitted.name ? { ...emitted, name: resolvedName } : emitted;
         if (structuredOutputActive && call.name === STRUCTURED_OUTPUT_TOOL_NAME) return;
+        if (cwdAfterRound !== undefined && dependsOnWorkingFolder(call.name, call.input)) return;
         let permissionCall: PermissionCall;
         let result: Promise<HookDecision>;
         let entryAbort: AbortController;
@@ -11991,6 +12075,8 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
         for (const o of prefetchedPreToolUse.values()) discardedPrefetchCalls.add(o.call);
         prefetchedPreToolUse.clear();
       };
+      // Only this message's own calls ask for a move: one left by a call that an earlier interrupt abandoned is dropped.
+      cwdAfterRound = undefined;
       for (let index = 0; index < turn.calls.length; index++) {
         const emitted = turn.calls[index]!;
         const scheduling = schedulingForCall(currentToolName(emitted.name), emitted.input, bashReadOnlyContext());
@@ -12060,6 +12146,10 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
       await settleConcurrent();
       await discardPrefetchedHooks();
       nestedCallDoor = undefined;
+      if (cwdAfterRound !== undefined) {
+        currentCwd = cwdAfterRound;
+        cwdAfterRound = undefined;
+      }
 
       if (toolThrowText !== null) {
         // Ruling P1-H: the tool_use/tool_result pairing invariant must hold in ACCUMULATED HISTORY
@@ -12321,7 +12411,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // exactly that, deliberately, to interact with a child past its parent's turn) keeps its
   // pre-existing lifetime.
   const childTeardown = await Promise.allSettled(childRoster.filter((c) => !foregroundChildren.has(c)).map(async (c) => {
-    await c.stop();
+    await c.stop(config.agentId !== undefined ? AGENT_ENDED_WITH_STARTER_SUMMARY : undefined);
     await c.generationDone?.();
   }));
   if (childTeardown.some(result => result.status === "rejected")) opts.onTeardownUncertain?.();
@@ -12339,7 +12429,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
   // sweep exactly as it follows a TaskStop (task-stop.ts). Nothing swept, nothing to announce.
   if (sweptShellTasks.length > 0) {
     try {
-      output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: listRunningTasks().map(toBackgroundTasksChangedEntry), uuid: randomUUID(), session_id: config.sessionId } });
+      output.write({ type: "data", message: { type: "system", subtype: "background_tasks_changed", tasks: backgroundTaskSnapshot(config.sessionId), uuid: randomUUID(), session_id: config.sessionId } });
     } catch {
       /* a closed sink at teardown is not an error */
     }

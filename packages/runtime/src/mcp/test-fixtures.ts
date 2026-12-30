@@ -351,6 +351,14 @@ export function pingFixtureCommand(opts: { label?: string; delayMs?: number; onP
   return { command: Bun.which("node") ?? process.execPath, args };
 }
 
+// A hand-written stdio server that misbehaves on request (transports/__fixtures__/mishap-server.mjs names
+// the modes). `pidFile` receives the server's pid, so a test can tell whether the process was left running.
+export function mishapFixtureCommand(mode: string, opts: { pidFile?: string } = {}): { command: string; args: string[] } {
+  const args = [fileURLToPath(new URL("./transports/__fixtures__/mishap-server.mjs", import.meta.url)), "--mode", mode];
+  if (opts.pidFile !== undefined) args.push("--pid-file", opts.pidFile);
+  return { command: Bun.which("node") ?? process.execPath, args };
+}
+
 // Fix round 1 (MAJOR M1): a command that never speaks MCP at all -- `/bin/sh -c "sleep 3600 & wait"`
 // forks a genuine GRANDCHILD (the backgrounded `sleep`) under a `sh` parent that then blocks on
 // `wait`, rather than exec-optimizing into a single process the way a bare `sh -c "sleep 3600"`

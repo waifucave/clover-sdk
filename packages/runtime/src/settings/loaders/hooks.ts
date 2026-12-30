@@ -64,6 +64,7 @@ export function settingsHookSourceInputs(resolved: ResolvedSettingsHookInput | u
 export function pluginHookEntries(bundles: readonly PluginBundle[]): HookEntriesFromSettings {
   const entries: SourcedHookEntry[] = [];
   const rejected: HookEntriesFromSettings["rejected"] = [];
+  const notes: HookEntriesFromSettings["notes"] = [];
   for (const bundle of bundles) {
     if (bundle.hooks === undefined) continue;
     const built = buildHookEntriesFromSettings([
@@ -83,6 +84,7 @@ export function pluginHookEntries(bundles: readonly PluginBundle[]): HookEntries
     // run a path that does not exist.
     for (const entry of built.entries) entries.push({ ...entry, source: PLUGIN_HOOK_SOURCE, id: `plugin:${bundle.name}:${entry.id}`, pluginRoot: bundle.path });
     rejected.push(...built.rejected);
+    notes.push(...built.notes);
   }
-  return { entries, rejected };
+  return { entries, rejected, notes };
 }

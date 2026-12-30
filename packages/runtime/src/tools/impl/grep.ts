@@ -334,11 +334,32 @@ function isIgnored(relPathPosix: string, rules: readonly IgnoreRule[]): boolean 
 
 // --- file discovery --------------------------------------------------------------------------------
 
+/**
+ * What a `!pattern` leaves out, as ripgrep reads it: a file the pattern names, and everything in a folder it names
+ * ("!node_modules"). A pattern with no folder in it is read against each name on the way; one with a folder ("!src/gen")
+ * from the searched folder, a leading "/" meaning the same. A "/" at its end names folders only.
+ */
+function excludedBy(pattern: string): (relPosix: string) => boolean {
+  const foldersOnly = pattern.endsWith("/");
+  const body = foldersOnly ? pattern.slice(0, -1) : pattern;
+  const fromRoot = body.includes("/");
+  const glob = new Bun.Glob(body.replace(/^\//, ""));
+  return (relPosix) => {
+    const parts = relPosix.split("/");
+    for (let n = 1; n <= parts.length - (foldersOnly ? 1 : 0); n++) {
+      if (glob.match(fromRoot ? parts.slice(0, n).join("/") : parts[n - 1]!)) return true;
+    }
+    return false;
+  };
+}
+
 async function discoverCandidateFiles(searchRoot: string, globPattern: string, ctx: ToolExecutionContext): Promise<string[]> {
   const rules = await loadGitignoreRules(searchRoot, ctx);
   const out: string[] = [];
   const extra = ctx.sandboxSettings?.filesystem?.denyRead?.length ? (path: string) => hostCodePathAllowed(path, "read", ctx.sandboxSettings, ctx.cwd) : undefined;
-  for (const p of await scanReadableFiles(globPattern, searchRoot, false, extra, extra === undefined ? undefined : (dir) => readAllowBelow(dir, ctx.sandboxSettings, ctx.cwd))) {
+  // Native glob scans and file-by-file walks must apply the same exclusion.
+  const exclude = globPattern.startsWith("!") ? excludedBy(globPattern.slice(1)) : undefined;
+  for (const p of await scanReadableFiles(exclude ? "**/*" : globPattern, searchRoot, false, extra, extra === undefined ? undefined : (dir) => readAllowBelow(dir, ctx.sandboxSettings, ctx.cwd))) {
     // Same absolute-yield quirk as Glob's own scan() (see glob.ts's header): join only a RELATIVE
     // match onto searchRoot. Either way, the gitignore matcher needs a path relative to searchRoot
     // (every compiled rule is anchored that way) -- computed via `relative()` from the final
@@ -347,6 +368,7 @@ async function discoverCandidateFiles(searchRoot: string, globPattern: string, c
     // against its own full absolute string.
     const abs = isAbsolute(p) ? resolve(p) : resolve(searchRoot, p);
     const relPosix = relative(searchRoot, abs).split(sep).join("/");
+    if (exclude?.(relPosix) === true) continue;
     if (isIgnored(relPosix, rules)) continue;
     out.push(abs);
   }
@@ -507,8 +529,16 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
       // `glob` that would have excluded this exact file, had it been reached via directory
       // traversal, has no effect when the file is named directly.
       candidateFiles = [scanRoot];
+      // The one file asked for, too large to be searched: said as an error. A result with no matches and a count of
+      // skipped files reads as "nothing found".
+      if (st.size > GREP_MAX_FILE_BYTES) {
+        return { output: `Error: ${input.path ?? scanRoot} is ${st.size} bytes, over the ${GREP_MAX_FILE_BYTES / (1024 * 1024)} MB Grep searches in one file, so it was not searched. Search it with a shell command.`, isError: true };
+      }
     } else if (st.isDirectory()) {
-      candidateFiles = await discoverCandidateFiles(scanRoot, input.glob ?? "**/*", ctx);
+      // A `glob` with no folder in it ("*.ts") matches a file's name in every folder, as ripgrep's `--glob` does; one
+      // that names a folder ("src/*.ts") is read from the searched folder.
+      const glob = input.glob === undefined ? "**/*" : input.glob.startsWith("!") || input.glob.includes("/") ? input.glob : `**/${input.glob}`;
+      candidateFiles = await discoverCandidateFiles(scanRoot, glob, ctx);
     } else {
       return { output: `Error: path is neither a file nor a directory: ${input.path ?? scanRoot}`, isError: true };
     }

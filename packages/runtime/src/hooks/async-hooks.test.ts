@@ -101,6 +101,18 @@ describe("the queue's bounds", () => {
     expect(warnings.join("\n")).toContain("was killed after 30 ms");
   });
 
+  test("a job that exits with an error is reported with its code and what it said, and delivers nothing", async () => {
+    const warnings: string[] = [];
+    const queue = createAsyncHookQueue({ warn: (l) => warnings.push(l) });
+    const failing = manualJob({ hookName: "PostToolUse:lint" });
+    queue.adopt(failing.job);
+    failing.finish({ exitCode: 127, stdout: "", stderr: "/bin/sh: 1: run-lint: not found\nmore" });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(queue.drain().outputs).toEqual([]);
+    expect(warnings).toEqual(["winter: async hook PostToolUse:lint failed: it exited with code 127 (/bin/sh: 1: run-lint: not found)"]);
+  });
+
   test("past the concurrency cap a new job is refused -- killed at once, never queued", () => {
     const warnings: string[] = [];
     const queue = createAsyncHookQueue({ maxRunning: 2, warn: (l) => warnings.push(l) });
@@ -201,6 +213,13 @@ describe("ANNOUNCED async (a first stdout line `{\"async\": true}`)", () => {
     await until(() => invoker.asyncHooks.running() === 0);
     expect(invoker.asyncHooks.drain().outputs).toEqual([{ hookName: "PostToolUse:Bash", systemMessage: "later", toolUseID: "tu" }]);
   });
+
+  test("a hook that announces itself and leaves its work in the background delivers what that work says later", async () => {
+    const { invoker, ctx } = setup([{ id: "h", event: "PostToolUse", source: "user", command: `echo '{"async":true,"asyncTimeout":10000}'; (sleep 2; echo '{"systemMessage":"later"}') &` }]);
+    await runHooks("PostToolUse", { toolUseID: "tu", toolName: "Bash" }, ctx);
+    await until(() => invoker.asyncHooks.running() === 0, 8000);
+    expect(invoker.asyncHooks.drain().outputs).toEqual([{ hookName: "PostToolUse:Bash", systemMessage: "later", toolUseID: "tu" }]);
+  }, 15_000);
 
   test("an async hook can never deny: neither its announcement nor its later output decides the call", async () => {
     const { invoker, ctx } = setup([

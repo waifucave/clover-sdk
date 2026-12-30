@@ -75,6 +75,46 @@ describe("exec: what comes back", () => {
     expect(existsSync(join(dir, "x.txt"))).toBe(true);
   });
 
+  test("a call the script did not await and that failed is named, with its error; one that worked is not", async () => {
+    const failed = 'tools.write_file({path: "y.txt", content: "y"}); tools.edit_file({path: "missing.txt", old: "a", new: "b"}); tools.nope({}); text("end");';
+    const worked = 'tools.write_file({path: "z.txt", content: "z"}); text("end");';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: failed } }, { exec: { code: worked } }] });
+    const lines = run.resultText(1).split("\n");
+    expect(lines[0]).toBe("end");
+    expect(lines[1]).toStartWith("edit_file was called without await and failed: Error: ");
+    expect(lines[1]).toContain("missing.txt");
+    expect(lines[2]).toBe('nope was called without await and failed: no tool named "nope" in this script (ALL_TOOLS lists them)');
+    expect(lines).toHaveLength(3);
+    expect(readFileSync(join(dir, "y.txt"), "utf8")).toBe("y");
+    expect(run.resultText(2)).toBe("end");
+  });
+
+  test("a call the script did not await and that failed before the script ended is named too; one whose failure it handled is not", async () => {
+    const lost = 'tools.edit_file({path: "missing.txt", old: "a", new: "b"}); await tools.write_file({path: "y.txt", content: "y"}); await new Promise((r) => setTimeout(r, 100)); text("end");';
+    const handled = 'tools.nope({}).catch(() => text("caught")); const all = await Promise.allSettled([tools.nope({})]); try { await tools.nope({}) } catch {} text(all[0].status);';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: lost } }, { exec: { code: handled } }] });
+    const lines = run.resultText(1).split("\n");
+    expect(lines[0]).toBe("end");
+    expect(lines[1]).toStartWith("edit_file was called without await and failed: Error: ");
+    expect(lines).toHaveLength(2);
+    expect(run.resultText(2)).toBe("caught\nrejected");
+  });
+
+  test("a call that lost a race and then failed is said to have failed, not to have been called without await", async () => {
+    const raced = 'const slow = tools.edit_file({path: "missing.txt", old: "a", new: "b"}); await Promise.race([slow, Promise.resolve(1)]); text("end");';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: raced } }] });
+    expect(run.resultText(1)).toStartWith("end\nedit_file failed after the script had ended: Error: ");
+    expect(run.resultText(1)).not.toContain("without await");
+  });
+
+  test("a script that prints nothing says so; an empty file and a search with no match are empty strings inside a script", async () => {
+    await Bun.write(join(dir, "empty.txt"), "");
+    const code = 'text(JSON.stringify([await tools.read_file({path: "empty.txt"}), await tools.find_files({pattern: "*.none"})]))';
+    const run = await runExec({ cwd: dir, rounds: [{ exec: { code: "const quiet = 1;" } }, { exec: { code } }] });
+    expect(run.resultText(1)).toBe("(no output)");
+    expect(run.resultText(2)).toBe('["",""]');
+  });
+
   test("yield_control and generatedImage throw one plain line", async () => {
     const run = await runExec({
       cwd: dir,

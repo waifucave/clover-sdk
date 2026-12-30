@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { WinterSDKError } from "./errors.ts";
 import type { GuidedQueryClaim } from "./guided-query-preparation.ts";
 
@@ -47,6 +48,8 @@ export interface SpawnRuntimeOptions {
    * unused: the runtime would see that pid is not its parent and stop.
    */
   hostPidEnv?: string;
+  /** Only set for a runtime known to support --config-file. */
+  supportsConfigFile?: true;
 }
 
 export type SpawnClaudeCodeProcess = (opts: SpawnRuntimeOptions) => SpawnedRuntimeProcess;
@@ -59,7 +62,11 @@ const PLATFORM_PACKAGE = "@waifucave/clover-agent-sdk-darwin-arm64";
 // Never require.resolve from inside a compiled $bunfs — this function only ever runs in the
 // wrapper, which is never compiled (WS-02 §3).
 export function resolveRuntimeExecutable(opts: { pathToClaudeCodeExecutable?: string }): string {
-  if (opts.pathToClaudeCodeExecutable) return opts.pathToClaudeCodeExecutable;
+  return resolveRuntimeLaunch(opts).command;
+}
+
+export function resolveRuntimeLaunch(opts: { pathToClaudeCodeExecutable?: string }): { command: string; supportsConfigFile?: true } {
+  if (opts.pathToClaudeCodeExecutable) return { command: opts.pathToClaudeCodeExecutable };
 
   const require = createRequire(import.meta.url);
   let pkgJsonPath: string;
@@ -70,7 +77,7 @@ export function resolveRuntimeExecutable(opts: { pathToClaudeCodeExecutable?: st
       `runtime executable not found — no pathToClaudeCodeExecutable configured and the platform package ${PLATFORM_PACKAGE} is not installed for this platform (${(err as Error).message})`,
     );
   }
-  const pkg = require(pkgJsonPath) as { bin?: string | Record<string, string> };
+  const pkg = require(pkgJsonPath) as { bin?: string | Record<string, string>; winter?: { configFile?: boolean } };
   const binField = pkg.bin;
   // `winter` is the platform package's own `bin` KEY (WS-02 §4), a property of the artifact this
   // wrapper resolves — never the host's `brand.processLabel` (review r1, Minor-1). See query.ts's
@@ -81,7 +88,7 @@ export function resolveRuntimeExecutable(opts: { pathToClaudeCodeExecutable?: st
       `runtime executable not found — platform package ${PLATFORM_PACKAGE} has no "bin" entry configured yet`,
     );
   }
-  return join(dirname(pkgJsonPath), relativeBin);
+  return { command: join(dirname(pkgJsonPath), relativeBin), ...(pkg.winter?.configFile === true ? { supportsConfigFile: true as const } : {}) };
 }
 
 // Wraps a raw Node stream's own async iteration in a try/catch: when the underlying process never
@@ -101,6 +108,37 @@ function textChunks(stream: NodeJS.ReadableStream): AsyncIterable<string> {
   })();
 }
 
+/** Linux takes no single argument over 128 KiB; a config near that travels in a file instead. */
+const MAX_CONFIG_ARGUMENT_BYTES = 100_000;
+
+/**
+ * The arguments a LOCAL child is started with: the ones given, but for a `--config-json` too long for a command line
+ * (a long system prompt), which becomes `--config-file <path>`. The file is in a folder of its own, both readable by
+ * their owner only; the runtime removes them once it has read them (runtime/src/config-file.ts), and `drop` does when
+ * the child never got that far. A host's own `spawnClaudeCodeProcess` always gets the whole `--config-json`.
+ */
+function childArguments(args: string[]): { args: string[]; drop(): void } {
+  const at = args.indexOf("--config-json");
+  const config = at === -1 ? undefined : args[at + 1];
+  if (config === undefined || Buffer.byteLength(config) <= MAX_CONFIG_ARGUMENT_BYTES) return { args, drop() {} };
+  const folder = mkdtempSync(join(tmpdir(), "winter-config-")); // 0700
+  const drop = (): void => {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+    } catch {
+      /* nothing more can be done about it here */
+    }
+  };
+  const path = join(folder, "config.json");
+  try {
+    writeFileSync(path, config, { mode: 0o600, flag: "wx" });
+  } catch (err) {
+    drop();
+    throw err;
+  }
+  return { args: [...args.slice(0, at), "--config-file", path, ...args.slice(at + 2)], drop };
+}
+
 // Real child via node:child_process (Node ≥18-safe; no Bun-only APIs — packages/sdk ships to
 // consumers running plain Node, WS-02 global constraints).
 export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
@@ -110,7 +148,8 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
   // wrapper (query.ts) already implements its own explicit SIGTERM→SIGKILL escalation via kill(),
   // so Node's built-in abort-kill path is redundant here and is the crash trigger being removed. A
   // custom spawnClaudeCodeProcess hook still receives the field and may choose to honor it itself.
-  const child = spawn(opts.command, opts.args, {
+  const { args, drop } = opts.supportsConfigFile === true ? childArguments(opts.args) : { args: opts.args, drop() {} };
+  const child = spawn(opts.command, args, {
     cwd: opts.cwd,
     // The runtime's parent is THIS process: say so (see `SpawnRuntimeOptions.hostPidEnv`).
     env: opts.hostPidEnv !== undefined ? { ...opts.env, [opts.hostPidEnv]: String(process.pid) } : opts.env,
@@ -123,6 +162,7 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
     resolveExited = resolve;
   });
   child.on("close", (code, signal) => {
+    drop();
     if (exitedSettled) return;
     exitedSettled = true;
     resolveExited({ code, signal });
@@ -135,6 +175,7 @@ export function defaultSpawn(opts: SpawnRuntimeOptions): SpawnedRuntimeProcess {
   // with a synthetic, clearly-non-clean pair so query.ts's exit-before-init / unexpected-death
   // mapping (WS-04 §6.1) produces the typed error once its stdio streams end (see textChunks above).
   child.on("error", (err) => {
+    if (child.pid === undefined) drop();
     if (!exitedSettled) {
       exitedSettled = true;
       // The system answers ENOENT for a missing working directory too, and names the program.

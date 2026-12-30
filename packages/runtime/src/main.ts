@@ -35,7 +35,9 @@ import { linuxConfineMain } from "./workflows/linux-confinement.ts";
 import { killAllTaskProcessGroups } from "./tools/impl/background-task-runtime.ts";
 import { stopViolationReaders } from "./sandbox/violations.ts";
 import { sweepLinuxRuns } from "./sandbox/linux-runs.ts";
-import { liveProcessGroups } from "./process-groups.ts";
+import { inlineConfigFile } from "./config-file.ts";
+import { CountedOutput } from "./unread-output.ts";
+import { liveProcessGroups, type ProcessGroupKind } from "./process-groups.ts";
 
 // stdin as text chunks for `runEmbeddedSession`, which owns the framing (the one shared codec). The
 // try/catch mirrors packages/sdk/src/transport.ts's textChunks: a raw low-level stream error (e.g.
@@ -103,14 +105,13 @@ const SIGNAL_EXIT_CODE: Record<"SIGTERM" | "SIGINT", number> = { SIGTERM: 143, S
 function installShutdownSignalHandlers(): void {
   for (const signal of Object.keys(SIGNAL_EXIT_CODE) as Array<keyof typeof SIGNAL_EXIT_CODE>) {
     process.on(signal, () => {
-      // Synchronously safe, as the review requires: killAllTaskProcessGroups is a plain loop of
-      // process.kill(-pid, "SIGKILL") calls -- no await, no I/O, nothing that depends on the event
-      // loop still turning, and (deliberately, unlike the ordinary teardown sweep) no frame write.
-      try {
-        killAllTaskProcessGroups();
-      } catch {
-        /* a signal handler must never itself throw */
-      }
+      // Synchronously safe, as the review requires: a plain loop of process.kill(-pid, "SIGKILL")
+      // calls -- no await, no I/O, nothing that depends on the event loop still turning, and
+      // (deliberately, unlike the ordinary teardown sweep) no frame write. Commands always go, the
+      // one a tool runs in the foreground too: the task table alone lists only background commands.
+      // A hook or a stdio tool server goes only with the turn it is part of. With no turn running
+      // (between turns, or in the teardown) both are left to finish on their own.
+      killEveryProcessGroup(sessionPhase === "running" ? undefined : { spare: ["hook", "mcp_stdio"] }); // never throws
       // Linux: what a killed sandboxed run made at a protected path is moved aside now (#74's review, check 2).
       try {
         sweepLinuxRuns();
@@ -204,14 +205,14 @@ function stdinFromHost(): boolean {
   }
 }
 
-function killEveryProcessGroup(opts?: { spareHooks?: boolean }): void {
+function killEveryProcessGroup(opts?: { spare?: readonly ProcessGroupKind[] }): void {
   try {
     killAllTaskProcessGroups();
   } catch {
     /* a stop path must never itself throw */
   }
   for (const { pgid, kind } of liveProcessGroups()) {
-    if (opts?.spareHooks === true && kind === "hook") continue;
+    if (opts?.spare?.includes(kind) === true) continue;
     try {
       process.kill(-pgid, "SIGKILL");
     } catch {
@@ -238,7 +239,7 @@ function stopOnParentDeath(argv: readonly string[], phase: () => "running" | "id
     process.stdout.on("error", ignore);
     process.stderr.on("error", ignore);
     const midTurn = phase() === "running";
-    killEveryProcessGroup({ spareHooks: !midTurn });
+    killEveryProcessGroup(midTurn ? undefined : { spare: ["hook"] });
     stop.abort();
     const deadline = setTimeout(
       () => {
@@ -309,19 +310,22 @@ if (process.argv.includes(WORKFLOW_WORKER_ARGV_FLAG)) {
 // Review r2 finding 9: installed BEFORE anything else this process does -- a SIGTERM/SIGINT can
 // arrive at any point in this process's lifetime, including before `runEngine` itself even starts
 // (session resolution, provider wiring), so the handler must be live from the very first line.
+// A config too long for a command line came in a file; from here on it is `--config-json` like any other.
+try {
+  inlineConfigFile(process.argv);
+} catch (err) {
+  process.stderr.write(`winter: fatal: the config file could not be read: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exit(1);
+}
+// The session's live phase, declared first: the handler reads it, and a signal can come at once.
+let sessionPhase: "running" | "idle" | "ending" = "idle";
 installShutdownSignalHandlers();
 process.once("exit", stopViolationReaders);
 // The parent's death stops the session, mid-turn included (see `stopOnParentDeath`).
 const parentGone = new AbortController();
-let sessionPhase: "running" | "idle" | "ending" = "idle";
 stopOnParentDeath(process.argv, () => sessionPhase, parentGone);
-// `process.exit` throws away what is still queued for stdout, and a pipe takes only what its reader has made room
-// for: a long result, or a host that reads slowly, lost its last frames. So each write is counted until it is out
-// (its callback; an empty write's fires at once and says nothing about the ones before it), and the exit below
-// waits for the last. A reader that has closed its end answers with an error, and a host that died ends the wait:
-// neither holds the process.
-let unwritten = 0;
-let allWritten: (() => void) | undefined;
+// The exit below waits for what was written and not taken yet, as long as somebody takes it (unread-output.ts).
+const output = new CountedOutput(process.stdout);
 // Task 8's persistence default, the production provider inputs, the child-engine factory and the
 // fatal-line-then-exit-1 path all live in `runEmbeddedSession` now (see embedded.ts). stdout is the
 // frame stream exclusively; every diagnostic goes to stderr (WS-04 §2/§6).
@@ -329,13 +333,7 @@ const code = await runEmbeddedSession({
   argv: process.argv,
   env: process.env,
   input: stdinChunks(),
-  write: (chunk) => {
-    unwritten += 1;
-    process.stdout.write(chunk, () => {
-      unwritten -= 1;
-      if (unwritten === 0) allWritten?.();
-    });
-  },
+  write: (chunk) => output.write(chunk),
   writeErr: (chunk) => {
     process.stderr.write(chunk);
   },
@@ -344,11 +342,5 @@ const code = await runEmbeddedSession({
     sessionPhase = phase;
   },
 });
-if (unwritten > 0 && !parentGone.signal.aborted) {
-  await new Promise<void>((resolve) => {
-    allWritten = resolve;
-    parentGone.signal.addEventListener("abort", () => resolve(), { once: true });
-    process.stdout.once("error", () => resolve());
-  });
-}
+await output.taken(parentGone.signal);
 process.exit(parentGone.signal.aborted ? PARENT_GONE_EXIT_CODE : code);

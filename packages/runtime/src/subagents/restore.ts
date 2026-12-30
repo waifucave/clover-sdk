@@ -84,7 +84,7 @@ export function restoredChildHandle(record: ChildSessionRecord): ChildHandle {
     async result(): Promise<ChildResult> {
       return live !== undefined ? live.result() : { status: terminal, content: `restored from durable storage -- the authoritative record is its transcript: ${record.transcript}` };
     },
-    async stop(): Promise<void> { cancelled = true; await live?.stop(); },
+    async stop(because): Promise<void> { cancelled = true; await live?.stop(because); },
     async generationDone(): Promise<void> { await resumeDone; await live?.generationDone?.(); },
     usage: () => live?.usage?.(),
   };

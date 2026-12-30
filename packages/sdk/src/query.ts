@@ -33,7 +33,8 @@ import type {
   WinterMcpServerHookField,
 } from "./permissions/types.ts";
 import { HOOK_BATCH_SUBTYPE, hookBatchStopsAfter } from "./permissions/types.ts";
-import { resolveRuntimeExecutable, defaultSpawn, type SpawnRuntimeOptions, type SpawnedRuntimeProcess } from "./transport.ts";
+import { configProblem } from "./config-problem.ts";
+import { resolveRuntimeLaunch, defaultSpawn, type SpawnRuntimeOptions, type SpawnedRuntimeProcess } from "./transport.ts";
 import { HOST_CODE_PROCESS_SUBTYPES } from "./host-code-process.ts";
 import { ResultError, CLIConnectionError, ProtocolDecodeError, ProcessError, AbortError, WinterRpcError, InvalidBrandError, BrandRequiredError } from "./errors.ts";
 import { envName, installedBrand, resolveBrand, WINTER_BRAND, type BrandProfile } from "./brand.ts";
@@ -419,6 +420,8 @@ const DEFAULT_MAX_BUFFER_SIZE = 1024 * 1024;
 // kill() and its SIGKILL-ish escalation on abort (WS-04 §6). Kept short for a responsive wrapper
 // and a fast test suite; a pinned/configurable value is future work.
 const KILL_GRACE_MS = 50;
+/** How long a runtime whose consumer left in mid-turn has to end by itself: longer than a SessionEnd hook may take (60 s), as when its host dies. */
+const LEFT_BEHIND_MS = 65_000;
 
 // --- Task 10 (WS-08 §1/§2/§10): Options.hooks <-> RuntimeConfig.hooks + the "hook" control-request
 // handler. `Options.hooks` values are JS functions — never serialized wholesale (options.ts's own
@@ -1422,24 +1425,26 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     // session with NO brand at all rather than "a Winter-branded one".
     brand,
   };
+  const unusable = configProblem(config);
+  if (unusable !== undefined) throw new TypeError(`query(): ${unusable}`);
   if (contextBindingId !== undefined && (typeof config.sessionId !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(config.sessionId))) throw new Error("required_context_unavailable");
 
   // A custom spawnClaudeCodeProcess hook owns process creation entirely (containers, VMs, remote
   // runtimes, a supervising daemon — WS-04 §8): resolving a LOCAL platform binary would be wrong
   // (and often impossible) in those cases, so executable resolution — including its typed throw
   // when nothing is configured — only runs on the defaultSpawn path.
-  const command = (preparation !== undefined ? preparation.spawn : options.spawnClaudeCodeProcess)
+  const launch = (preparation !== undefined ? preparation.spawn : options.spawnClaudeCodeProcess)
     // `"winter"` here is the PUBLISHED ARTIFACT's executable name (WS-02 §4: the platform package
     // ships exactly one binary called `winter`), NOT the host's `brand.processLabel` — review r1,
     // Minor-1. A reuser installing @waifucave/clover-agent-sdk-darwin-arm64 gets a binary with
     // that name whatever they brand their own product, so deriving it from the profile would look
     // up an executable nobody ships. `processLabel` is for argv0 on a supervised spawn (D12), a
     // surface this package does not have; it is inert here BY DESIGN, not by omission.
-    ? (options.pathToClaudeCodeExecutable ?? "winter")
-    : resolveRuntimeExecutable(options);
+    ? { command: options.pathToClaudeCodeExecutable ?? "winter" }
+    : resolveRuntimeLaunch(options);
   const spawnOptions: SpawnRuntimeOptions = {
     ...(preparation !== undefined ? { guidedQueryClaim: preparation.claim } : {}),
-    command,
+    ...launch,
     args: ["--run", "--config-json", JSON.stringify(config)],
     cwd: config.cwd,
     // Options.env semantics (WS-03 §5, controller Ruling P1-D): an EXPLICITLY supplied env
@@ -1551,6 +1556,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     return new Promise((resolve, reject) => {
       pendingHostRequests.set(requestId, { resolve, reject });
       proc.stdin.write(encodeFrame({ type: "control_request", requestId, subtype, payload }));
+      readForControls();
     });
   }
 
@@ -1877,16 +1883,186 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     } catch {
       /* see policy note above */
     }
-    // Task 2: a still-pending host-originated request (interrupt/setPermissionMode) whose ack
-    // will now never arrive — the connection is torn down — must not hang its caller forever.
-    if (pendingHostRequests.size > 0) {
-      const err = new WinterRpcError("connection_closed", "runtime connection closed before this control request was acknowledged");
-      for (const pendingReq of pendingHostRequests.values()) pendingReq.reject(err);
-      pendingHostRequests.clear();
-    }
+    refusePendingControls();
   };
 
+  // Task 2: a still-pending host-originated request (interrupt/setPermissionMode) whose ack
+  // will now never arrive — the connection is torn down — must not hang its caller forever.
+  function refusePendingControls(): void {
+    if (pendingHostRequests.size === 0) return;
+    const err = new WinterRpcError("connection_closed", "runtime connection closed before this control request was acknowledged");
+    for (const pendingReq of pendingHostRequests.values()) pendingReq.reject(err);
+    pendingHostRequests.clear();
+  }
+
+  // A consumer that leaves in the middle of a turn (`break`, `return()`, `throw()`) has ended the query: nobody will read
+  // the rest, so the turn is interrupted and prompts still waiting are dropped. Closing the input alone means "finish the
+  // turn", which let it run on, tools and all, and a stuck one for good. The runtime then leaves by itself, with what was
+  // said so far stored and its SessionEnd hooks run; one still there after LEFT_BEHIND_MS is stopped.
+  function stopTurnLeftBehind(): void {
+    try {
+      for (const subtype of ["clear_queued_input", "interrupt", "end_input"]) {
+        proc.stdin.write(encodeFrame({ type: "control_request", requestId: randomUUID(), subtype, payload: subtype === "interrupt" ? { scope: "turn" } : undefined }));
+      }
+    } catch {
+      return; // the child is gone
+    }
+    let kill: ReturnType<typeof setTimeout> | undefined;
+    const term = setTimeout(() => {
+      proc.kill();
+      kill = setTimeout(() => proc.kill("SIGKILL"), KILL_GRACE_MS);
+      kill.unref?.();
+    }, LEFT_BEHIND_MS);
+    term.unref?.();
+    const clear = (): void => {
+      clearTimeout(term);
+      clearTimeout(kill);
+    };
+    proc.exited.then(clear, clear);
+  }
+
+  let sawInit = false;
+  let carry = "";
+  // What the runtime writes, as the messages a consumer sees: every other frame is dealt with on the way. One reader,
+  // shared by `iterate()` and by a control call made before the first read (`readForControls`).
+  async function* readRuntime(): AsyncGenerator<SdkMessage> {
+    for await (const chunk of proc.stdout) {
+      let frames: WinterFrame[];
+      try {
+        const split = splitFrames(chunk, carry);
+        frames = split.frames;
+        carry = split.carry;
+      } catch (e) {
+        throw new ProtocolDecodeError(contextBindingId !== undefined ? "required_context_unavailable" : e instanceof ProtocolError ? e.message : String(e));
+      }
+
+      for (const frame of frames) {
+        // A revoked guest ticket ends the query at the next frame, whatever its type: no assistant or result frame
+        // reaches the consumer and no control request is dispatched after the workspace generation died.
+        if (revoked()) throw new Error("required_context_unavailable");
+        if (!sawInit) {
+          // STRICT, deliberately, for every frame type -- a control_request included. The runtime is the
+          // only writer and holds every runtime->host request until its handshake is written (the
+          // engine's `holdUntilOpen` bridge), so a request ahead of `init` is a runtime bug; answering
+          // it here instead would hide the next one. The subtype is named so such a bug says which door
+          // fired early (it was `credential_resolve` for a host-brokered OAuth MCP sign-in, WS-25).
+          if (frame.type !== "init") {
+            const subtype = frame.type === "control_request" ? (frame as { subtype?: unknown }).subtype : undefined;
+            throw new ProtocolDecodeError(`protocol violation: expected 'init' as the first frame, got '${frame.type}'${typeof subtype === "string" ? ` (${subtype})` : ""}`);
+          }
+          const init = frame as InitFrame;
+          const runtimeMajor = init.protocolVersion.split(".")[0];
+          const sdkMajor = PROTOCOL_VERSION.split(".")[0];
+          if (runtimeMajor !== sdkMajor) {
+            throw new CLIConnectionError(
+              `protocol version mismatch: runtime speaks ${init.protocolVersion}, sdk expects ${PROTOCOL_VERSION}`,
+            );
+          }
+          if (contextBindingId !== undefined && init.runtimeContextVersion !== RUNTIME_CONTEXT_VERSION) throw new CLIConnectionError("required_context_unavailable");
+          sawInit = true;
+          continue; // internal handshake; the SDK system/init arrives as a data frame
+        }
+        if (frame.type === "control_response") {
+          // Task 2 direction inversion: the ACK for a request THIS WRAPPER originated
+          // (sendControlRequest — interrupt/setPermissionMode/end_input today), correlated by
+          // requestId. Unmatched (stale, or a response for a requestId this process no longer
+          // tracks — e.g. after the finally-block teardown below already rejected it) is dropped
+          // silently: a response is host-facing library plumbing, not a user-visible diagnostic,
+          // and every query() call's own routine end_input ack would otherwise never match
+          // anything here worth telling the consumer about.
+          const cf = frame as ControlResponseFrame;
+          const instruction = pendingInstructionReads.get(cf.requestId);
+          if (instruction !== undefined) { instruction.accept(cf); continue; }
+          if (instructionReadIds.has(cf.requestId)) continue;
+          const pendingReq = pendingHostRequests.get(cf.requestId);
+          if (pendingReq) {
+            pendingHostRequests.delete(cf.requestId);
+            if (cf.ok) pendingReq.resolve(cf.payload);
+            else pendingReq.reject(new WinterRpcError(cf.error?.code ?? "unknown_error", cf.error?.message ?? "control request failed"));
+          }
+          continue;
+        }
+        if (frame.type === "control_cancel_request") {
+          // Lane C (C2): the runtime stopped waiting for one of ITS requests (a permission prompt
+          // open when the turn was interrupted). Abort the handler running for it; it owes no answer.
+          // Dropped from the map HERE, not only when the handler returns: a host callback that never
+          // settles must not keep its entry alive for the rest of the query (review of f2bbe09).
+          const cancelledId = (frame as { requestId?: string }).requestId ?? "";
+          const cancelled = incomingRequestAborts.get(cancelledId);
+          incomingRequestAborts.delete(cancelledId);
+          cancelled?.abort();
+          continue;
+        }
+        if (frame.type === "control_request") {
+          // Runtime-originated (WS-04 §3.1 direction inversion) — dispatched to the handler
+          // registry. Fire-and-forget: answering it (a permission prompt may wait on a human)
+          // must never block this loop from continuing to read/yield the turn's other frames.
+          const request = frame as ControlRequestFrame;
+          if (instructionReadIds.has(request.requestId) || contextRequestAborts.has(request.requestId)
+            || (request.subtype === RUNTIME_CONTEXT_SUBTYPE
+              && (typeof request.requestId !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(request.requestId)
+                || incomingRequestAborts.has(request.requestId)
+                || Object.keys(request).sort().join(",") !== "payload,requestId,subtype,type"))) {
+            throw new ProtocolDecodeError("required_context_unavailable");
+          }
+          void handleIncomingControlRequest(frame as ControlRequestFrame);
+          continue;
+        }
+        if (frame.type !== "data") continue; // other frame kinds: still lossless pass-through, no-op for now
+        const message = (frame as { message: SdkMessage }).message;
+        yield message;
+      }
+
+      // Bounds the unterminated (no-newline-yet) buffer — the hang vector for a line that never
+      // completes or a single already-huge line (WS-04 §2's maxBufferSize option). Checked AFTER
+      // yielding this chunk's already-decoded complete frames (review Finding 2): a chunk can
+      // legitimately carry complete frames followed by an oversized unterminated tail, and those
+      // complete frames must still be delivered before the wrapper surfaces the error.
+      if (carry.length > maxBufferSize) {
+        throw new ProtocolDecodeError(`protocol line exceeds maxBufferSize (${maxBufferSize} bytes)`);
+      }
+    }
+  }
+  const incoming = readRuntime();
+  /** What was read before the consumer began to, in order: `iterate()` takes these first. */
+  const readAhead: Array<Promise<IteratorResult<SdkMessage>>> = [];
+  let iterating = false;
+  let readingForControls = false;
+
+  // A control call's answer comes on the same stream as the messages, and the prompt goes out at the first read: a host
+  // that awaited `setModel()` before reading waited for good. So until the consumer reads, this does, for as long as an
+  // answer is owed; the messages it meets are kept for the consumer.
+  function readForControls(): void {
+    if (iterating || readingForControls) return;
+    readingForControls = true;
+    void (async () => {
+      try {
+        preparation?.assert(config.requiredRuntimeContext!);
+        while (!iterating && pendingHostRequests.size > 0) {
+          const next = incoming.next();
+          readAhead.push(next);
+          if ((await next).done === true) break;
+        }
+      } catch {
+        /* the consumer meets it at the same place when it reads */
+      } finally {
+        readingForControls = false;
+        // The runtime ended without answering. Once the consumer reads, the end of ITS read settles what is owed.
+        if (!iterating) refusePendingControls();
+      }
+    })();
+  }
+
+  // A queued prompt may be dropped by clearQueuedInput or folded into a tool
+  // round. Neither of those inputs will have a result of its own.
+  let pendingPrompts = 0;
   async function* iterate(): AsyncGenerator<SdkMessage> {
+    iterating = true;
+    /** The read came to its own end: the last result of a single prompt, or the end of the runtime's output. */
+    let ended = false;
+    let turnOpen = false;
+    let notificationTurn = false;
+    let promptsSent = 0;
     let aborted = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = () => {
@@ -1928,27 +2104,33 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // leaves), and the read loop's end throws it. Without that the session waits for input forever.
       const isStreamingInput = isPromptStream(prompt);
       let promptFailure: { error: unknown } | undefined;
-      let promptsSent = 0;
       (async () => {
         try {
           if (isStreamingInput) {
+            let childGone = false;
             try {
               for await (const item of prompt) {
+                if (generatorTerminated) return; // the consumer left: the host's stream is closed with the query
                 const wrong = promptProblem(item);
                 if (wrong !== undefined) throw new TypeError(`query(): each item of a prompt stream must be a string or { text, images? }; one is ${wrong}`);
                 const frame = encodeFrame(userFrame(item));
-                promptsSent += 1;
                 try {
                   proc.stdin.write(frame);
+                  promptsSent++;
+                  pendingPrompts++;
                 } catch {
-                  /* the child is gone: see the policy note above */
+                  childGone = true; // see the policy note above
                 }
+                // Nobody is left to take a prompt: leaving the loop closes the host's stream (its `return()`).
+                if (childGone) break;
               }
             } catch (e) {
               promptFailure = { error: e };
             }
+            if (childGone) return;
           } else {
             proc.stdin.write(encodeFrame(userFrame(prompt)));
+            turnOpen = true;
           }
           // Task 2: routed through sendControlRequest (rather than a raw encodeFrame write, as
           // before) so its ack is correlated like any other host-originated request instead of
@@ -1972,10 +2154,8 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
         }
       })();
 
-      let sawInit = false;
       let sawTerminal = false;
       let terminalError: Extract<SdkMessage, { type: "result" }> | null = null;
-      let carry = "";
 
       // Controller Ruling P1-I (Task 4 fix round 1): termination is MODE-AWARE. A single-shot
       // prompt is exactly one turn — stopping at its one terminal result is correct and
@@ -1996,119 +2176,45 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // stdout by the time `exited` resolves, so trusting stdout to end on its own — never bailing
       // out early via a side-channel race — is both simpler and correct. `aborted` still decides
       // WHICH lifecycle error applies once the loop ends; it no longer decides WHEN it ends.
-      readLoop: for await (const chunk of proc.stdout) {
-        let frames: WinterFrame[];
-        try {
-          const split = splitFrames(chunk, carry);
-          frames = split.frames;
-          carry = split.carry;
-        } catch (e) {
-          throw new ProtocolDecodeError(contextBindingId !== undefined ? "required_context_unavailable" : e instanceof ProtocolError ? e.message : String(e));
-        }
-
-        for (const frame of frames) {
-          // A revoked guest ticket ends the query at the next frame, whatever its type: no assistant or result frame
-          // reaches the consumer and no control request is dispatched after the workspace generation died.
-          if (revoked()) throw new Error("required_context_unavailable");
-          if (!sawInit) {
-            // STRICT, deliberately, for every frame type -- a control_request included. The runtime is the
-            // only writer and holds every runtime->host request until its handshake is written (the
-            // engine's `holdUntilOpen` bridge), so a request ahead of `init` is a runtime bug; answering
-            // it here instead would hide the next one. The subtype is named so such a bug says which door
-            // fired early (it was `credential_resolve` for a host-brokered OAuth MCP sign-in, WS-25).
-            if (frame.type !== "init") {
-              const subtype = frame.type === "control_request" ? (frame as { subtype?: unknown }).subtype : undefined;
-              throw new ProtocolDecodeError(`protocol violation: expected 'init' as the first frame, got '${frame.type}'${typeof subtype === "string" ? ` (${subtype})` : ""}`);
-            }
-            const init = frame as InitFrame;
-            const runtimeMajor = init.protocolVersion.split(".")[0];
-            const sdkMajor = PROTOCOL_VERSION.split(".")[0];
-            if (runtimeMajor !== sdkMajor) {
-              throw new CLIConnectionError(
-                `protocol version mismatch: runtime speaks ${init.protocolVersion}, sdk expects ${PROTOCOL_VERSION}`,
-              );
-            }
-            if (contextBindingId !== undefined && init.runtimeContextVersion !== RUNTIME_CONTEXT_VERSION) throw new CLIConnectionError("required_context_unavailable");
-            sawInit = true;
-            continue; // internal handshake; the SDK system/init arrives as a data frame
-          }
-          if (frame.type === "control_response") {
-            // Task 2 direction inversion: the ACK for a request THIS WRAPPER originated
-            // (sendControlRequest — interrupt/setPermissionMode/end_input today), correlated by
-            // requestId. Unmatched (stale, or a response for a requestId this process no longer
-            // tracks — e.g. after the finally-block teardown below already rejected it) is dropped
-            // silently: a response is host-facing library plumbing, not a user-visible diagnostic,
-            // and every query() call's own routine end_input ack would otherwise never match
-            // anything here worth telling the consumer about.
-            const cf = frame as ControlResponseFrame;
-            const instruction = pendingInstructionReads.get(cf.requestId);
-            if (instruction !== undefined) { instruction.accept(cf); continue; }
-            if (instructionReadIds.has(cf.requestId)) continue;
-            const pendingReq = pendingHostRequests.get(cf.requestId);
-            if (pendingReq) {
-              pendingHostRequests.delete(cf.requestId);
-              if (cf.ok) pendingReq.resolve(cf.payload);
-              else pendingReq.reject(new WinterRpcError(cf.error?.code ?? "unknown_error", cf.error?.message ?? "control request failed"));
-            }
-            continue;
-          }
-          if (frame.type === "control_cancel_request") {
-            // Lane C (C2): the runtime stopped waiting for one of ITS requests (a permission prompt
-            // open when the turn was interrupted). Abort the handler running for it; it owes no answer.
-            // Dropped from the map HERE, not only when the handler returns: a host callback that never
-            // settles must not keep its entry alive for the rest of the query (review of f2bbe09).
-            const cancelledId = (frame as { requestId?: string }).requestId ?? "";
-            const cancelled = incomingRequestAborts.get(cancelledId);
-            incomingRequestAborts.delete(cancelledId);
-            cancelled?.abort();
-            continue;
-          }
-          if (frame.type === "control_request") {
-            // Runtime-originated (WS-04 §3.1 direction inversion) — dispatched to the handler
-            // registry. Fire-and-forget: answering it (a permission prompt may wait on a human)
-            // must never block this loop from continuing to read/yield the turn's other frames.
-            const request = frame as ControlRequestFrame;
-            if (instructionReadIds.has(request.requestId) || contextRequestAborts.has(request.requestId)
-              || (request.subtype === RUNTIME_CONTEXT_SUBTYPE
-                && (typeof request.requestId !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(request.requestId)
-                  || incomingRequestAborts.has(request.requestId)
-                  || Object.keys(request).sort().join(",") !== "payload,requestId,subtype,type"))) {
-              throw new ProtocolDecodeError("required_context_unavailable");
-            }
-            void handleIncomingControlRequest(frame as ControlRequestFrame);
-            continue;
-          }
-          if (frame.type !== "data") continue; // other frame kinds: still lossless pass-through, no-op for now
-          const message = (frame as { message: SdkMessage }).message;
-          yield message; // yield EVERY message, including every terminal result…
-          if (message.type === "result") {
-            sawTerminal = true;
-            // An is_error result still ultimately drives error-result-then-throw below (report
-            // §9) — in streaming mode that throw is deferred until the transport's natural EOF
-            // (never mid-stream), so it can never silently cut off a later, still-pending turn's
-            // frames the way an immediate break would. Overwritten on each error result seen, so
-            // with multiple erroring turns the LAST one is what's thrown — a defensible, documented
-            // choice where the spec is silent on which of several errors should win.
-            // PROVISIONAL (Ruling P1-J, capture-pending): the whole throw-at-EOF-in-streaming-mode
-            // semantic — including last-error-wins — awaits differential capture against the
-            // official runtime, which plausibly does NOT throw in streaming mode at all (it may
-            // yield erroring results and end cleanly, leaving inspection to the caller). Same
-            // pending-capture class as the interrupted-result shape; pinned or revised at the
-            // capture phase (P1 T11 carries the check).
-            if ((message as { is_error?: boolean }).is_error) terminalError = message as Extract<SdkMessage, { type: "result" }>;
-            if (!isStreamingInput) break readLoop; // single-shot prompt: exactly one turn, unchanged
+      readLoop: for (;;) {
+        const next = await (readAhead.shift() ?? incoming.next());
+        if (next.done === true) break;
+        const message = next.value;
+        // A status or task update after a result is not a new turn. An
+        // unsolicited turn (for instance a child report) has its own init.
+        if (message.type === "result") {
+          turnOpen = false;
+          // A notification's result does not consume a prompt sent while it ran.
+          if (!notificationTurn) pendingPrompts = Math.max(0, pendingPrompts - 1);
+          notificationTurn = false;
+        } else if (message.type === "system") {
+          if (message.subtype === "host_input_folded") pendingPrompts = Math.max(0, pendingPrompts - message.count);
+          if (message.subtype === "session_state_changed") turnOpen = message.state !== "idle";
+          if (message.subtype === "init" && sawTerminal) {
+            turnOpen = true;
+            notificationTurn = true;
           }
         }
-
-        // Bounds the unterminated (no-newline-yet) buffer — the hang vector for a line that never
-        // completes or a single already-huge line (WS-04 §2's maxBufferSize option). Checked AFTER
-        // yielding this chunk's already-decoded complete frames (review Finding 2): a chunk can
-        // legitimately carry complete frames followed by an oversized unterminated tail, and those
-        // complete frames must still be delivered before the wrapper surfaces the error.
-        if (carry.length > maxBufferSize) {
-          throw new ProtocolDecodeError(`protocol line exceeds maxBufferSize (${maxBufferSize} bytes)`);
+        yield message; // yield EVERY message, including every terminal result…
+        if (message.type === "result") {
+          sawTerminal = true;
+          // An is_error result still ultimately drives error-result-then-throw below (report
+          // §9) — in streaming mode that throw is deferred until the transport's natural EOF
+          // (never mid-stream), so it can never silently cut off a later, still-pending turn's
+          // frames the way an immediate break would. Overwritten on each error result seen, so
+          // with multiple erroring turns the LAST one is what's thrown — a defensible, documented
+          // choice where the spec is silent on which of several errors should win.
+          // PROVISIONAL (Ruling P1-J, capture-pending): the whole throw-at-EOF-in-streaming-mode
+          // semantic — including last-error-wins — awaits differential capture against the
+          // official runtime, which plausibly does NOT throw in streaming mode at all (it may
+          // yield erroring results and end cleanly, leaving inspection to the caller). Same
+          // pending-capture class as the interrupted-result shape; pinned or revised at the
+          // capture phase (P1 T11 carries the check).
+          if ((message as { is_error?: boolean }).is_error) terminalError = message as Extract<SdkMessage, { type: "result" }>;
+          if (!isStreamingInput) break readLoop; // single-shot prompt: exactly one turn, unchanged
         }
       }
+      ended = true;
 
       // WS-04 §6.1: each row below is one code path. A seen terminal result (success or error)
       // takes priority over `aborted` (review Finding 6) — a turn that genuinely completed must
@@ -2141,7 +2247,12 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
       // must still be killed. Both escalation timers clear themselves when the child exits.
       void killTimer;
       void spawnKillEscalation;
+      if (!ended && !killRequested && !revoked() && (turnOpen || pendingPrompts > 0)) stopTurnLeftBehind();
       closeConnection();
+      // Releases the runtime's output. Suspended at a message it closes at once; still waiting for one (an answer read
+      // for a control call), it closes when that comes or the output ends.
+      if (readingForControls) void incoming.return(undefined).catch(() => {});
+      else await incoming.return(undefined).catch(() => {});
     }
   }
 
@@ -2158,7 +2269,10 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
     readStarted = true; // once
     closeConnection();
     // What the runtime still writes is read and dropped: it leaves only when its output is out.
-    void (async () => { for await (const _ of proc.stdout); })().catch(() => {});
+    void (async () => {
+      if (readAhead.length === 0) { for await (const _ of proc.stdout); }
+      else while ((await incoming.next()).done !== true);
+    })().catch(() => {});
   };
   gen.return = (...values) => { closeUnread(); return plainReturn(...values); };
   gen.throw = (...values) => { closeUnread(); return plainThrow(...values); };
@@ -2167,9 +2281,9 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
   // on the runtime's ack via sendControlRequest/pendingHostRequests above. The engine already acks
   // interrupt at P1 (its own state machine — abort the in-flight round, provisional interrupted
   // result — is unchanged, see engine.test.ts); this task only wires the WRAPPER side of that
-  // exchange. A consumer must be actively iterating (or have iterated far enough to have read the
-  // ack) for either promise to ever settle — true of any control response (WS-03 §4: "control calls
-  // during active iteration are legal").
+  // exchange. Before the first read the answer is read for the caller (`readForControls`), so a call made
+  // then settles too. Once the consumer reads, it must go on reading for a promise to settle — true of any
+  // control response (WS-03 §4: "control calls during active iteration are legal").
   gen.interrupt = async () => {
     await sendControlRequest("interrupt", { scope: "turn" });
   };
@@ -2225,6 +2339,7 @@ function queryImplementation(args: { prompt: QueryPrompt; options: Options }, pr
   gen.clearQueuedInput = async () => {
     const payload = await sendControlRequest("clear_queued_input", undefined);
     const cleared = typeof payload === "object" && payload !== null ? (payload as { cleared?: unknown }).cleared : undefined;
+    if (typeof cleared === "number" && Number.isSafeInteger(cleared) && cleared > 0) pendingPrompts = Math.max(0, pendingPrompts - cleared);
     return { cleared: typeof cleared === "number" ? cleared : 0 };
   };
   // Clover K-M3: Winter's own `stop_task` (snake_case payload); a malformed answer REJECTS.

@@ -95,6 +95,8 @@ export interface WinterStdioTransportOptions {
 // Whole-branch review N3: the diagnostic tail's hard ceiling. Small on purpose -- enough for a
 // stack trace or a "command not found"-shaped message, far too small to be mistaken for a log sink.
 const STDERR_TAIL_MAX_CHARS = 4096;
+// How much of a stdout line that is not a protocol message is kept for the same purpose.
+const STDOUT_NOISE_SAMPLE_CHARS = 200;
 
 export class WinterStdioTransport implements Transport {
   private readonly opts: WinterStdioTransportOptions;
@@ -103,6 +105,12 @@ export class WinterStdioTransport implements Transport {
   // Whole-branch review N3: bounded stderr tail (see the `stderr` listener in start() for why it is
   // retained at all, and why it stays this small).
   private stderrTailBuffer = "";
+  // Lines the child wrote to stdout that cannot be protocol messages (see `stdoutNoise`): how many, the
+  // first one (bounded), and the start of the line still being received.
+  private stdoutNoiseLines = 0;
+  private stdoutNoiseFirst = "";
+  private stdoutLineStart = "";
+  private stdoutLineOpen = false;
   // WS-24: the child ended WITHOUT this side asking (see `exitedOnItsOwn`).
   private exitedOnItsOwnFlag = false;
 
@@ -200,6 +208,7 @@ export class WinterStdioTransport implements Transport {
       });
       child.stdin?.on("error", (error) => this.onerror?.(error));
       child.stdout?.on("data", (chunk: Buffer) => {
+        this.noteStdoutNoise(chunk);
         try {
           this.readBuffer.append(chunk);
           this.processReadBuffer();
@@ -236,6 +245,37 @@ export class WinterStdioTransport implements Transport {
   // spawn-path attachment below cannot cover that case.
   get stderrTail(): string {
     return this.stderrTailBuffer;
+  }
+
+  /**
+   * What the child wrote to stdout that is not the protocol: a server that prints its log lines there (the
+   * framing reader skips such lines without a word). For failure diagnostics only, like `stderrTail`.
+   */
+  get stdoutNoise(): { lines: number; first: string } | undefined {
+    return this.stdoutNoiseLines > 0 ? { lines: this.stdoutNoiseLines, first: this.stdoutNoiseFirst } : undefined;
+  }
+
+  // A protocol message is one line holding a JSON object, so a non-blank line that does not start with `{`
+  // is not one. Only the first `STDOUT_NOISE_SAMPLE_CHARS` of a line are ever kept.
+  private noteStdoutNoise(chunk: Buffer): void {
+    let from = 0;
+    for (;;) {
+      const newline = chunk.indexOf(0x0a, from);
+      const end = newline === -1 ? chunk.length : newline;
+      if (this.stdoutLineStart.length < STDOUT_NOISE_SAMPLE_CHARS && end > from) {
+        this.stdoutLineStart += chunk.toString("utf8", from, Math.min(end, from + STDOUT_NOISE_SAMPLE_CHARS - this.stdoutLineStart.length));
+      }
+      if (end > from) this.stdoutLineOpen = true;
+      if (newline === -1) return;
+      const line = this.stdoutLineStart.trim();
+      if (this.stdoutLineOpen && line !== "" && !line.startsWith("{")) {
+        this.stdoutNoiseLines++;
+        if (this.stdoutNoiseFirst === "") this.stdoutNoiseFirst = line;
+      }
+      this.stdoutLineStart = "";
+      this.stdoutLineOpen = false;
+      from = newline + 1;
+    }
   }
 
   private withStderrTail(error: Error): Error {

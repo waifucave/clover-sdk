@@ -32,7 +32,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { InitPluginInfo, RuntimeConfig, SdkPluginConfig, Settings, SettingSource } from "@waifucave/clover-agent-sdk";
 import { OVERLAY_NEVER_KEYS, envName, resolveWinterHome, isUnset, pluginCacheDirEnvName, providerManagedByHostEnvName, storeHomeEnvName } from "@waifucave/clover-agent-sdk";
-import { applyHostManagedSettingsFilter, filterSettingsEnv, type EnvFilterTier } from "./settings/env-filter.ts";
+import { applyHostManagedSettingsFilter, filterSettingsEnv, settingsEnvText, type EnvFilterTier } from "./settings/env-filter.ts";
 // P7a (D19): the two process-level brand surfaces this module installs per session -- see (10b).
 import { rebrandStandingServerTools } from "./tools/registry.ts";
 import { canonicalAliases, WINTER_CANONICAL_ALIASES } from "./toolsearch/aliases.ts";
@@ -51,7 +51,7 @@ import type { DefaultChildEngineFactoryOptions } from "./subagents/register-defa
 import { resolveOutputStyle, type PluginOutputStyleSource } from "./context/output-styles.ts";
 import { isAuthoredPromptRegion } from "./context/assembler.ts";
 import { loadPlugins } from "./plugins/loader.ts";
-import { resolveEnabledPlugins } from "./plugins/installed.ts";
+import { describeUnresolvedEnabledPlugins, resolveEnabledPlugins } from "./plugins/installed.ts";
 import { pluginAgentDefinitions, pluginCommandContributions, pluginInitInfo, pluginSkillContributions } from "./plugins/bundle.ts";
 import { SkillIndex } from "./skills/store.ts";
 import { buildSkillListing, type SkillOverrides } from "./skills/listing.ts";
@@ -61,7 +61,7 @@ import { registerSkillSessionRuntime, clearSkillSessionRuntime } from "./skills/
 import { FilesystemCommandResolver } from "./commands/resolver.ts";
 import { slashCommandNames } from "./commands/builtins-listing.ts";
 import { settingsHookSourceInputs, pluginHookEntries } from "./settings/loaders/hooks.ts";
-import { buildHookEntriesFromSettings } from "./hooks/from-config.ts";
+import { buildHookEntriesFromSettings, hostHookTimeoutNotes } from "./hooks/from-config.ts";
 import type { SourcedHookEntry } from "./hooks/registry.ts";
 import { loadGlobalConfigMcp, loadProjectMcpConfig, settingsMcpServerSources } from "./settings/loaders/mcp-config.ts";
 import { pluginMcpServerSources } from "./settings/loaders/plugin-mcp.ts";
@@ -77,7 +77,7 @@ import type { StructuredOutputSeam } from "./structured/seam.ts";
 import { createFileCheckpointSink } from "./checkpoint/sink.ts";
 import type { FileCheckpointSink } from "./checkpoint/seam.ts";
 import { registerPluginAgents, clearPluginAgents } from "./subagents/plugin-agents.ts";
-import type { PluginAgentDefinition } from "./subagents/definitions.ts";
+import { agentDefinitionRejectionFix, type PluginAgentDefinition } from "./subagents/definitions.ts";
 import type { StrictPluginOnlyCustomization } from "./settings/loaders/strict-plugin-only.ts";
 import { DEFAULT_OUTPUT_STYLE } from "@waifucave/clover-agent-sdk";
 // Phase 6 Task 10: the provider half of the same "one function, three legs" argument this module's
@@ -992,6 +992,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // a second pass here.
   const pluginsRoot = pluginCacheDir ?? join(storeHome ?? winterHome, "plugins");
   const enabledPluginRecords = resolveEnabledPlugins(pluginsRoot, asEnabledPlugins(effective["enabledPlugins"]));
+  // An enabled plugin that could not be found, and an install registry that cannot be read, are said.
+  for (const warning of describeUnresolvedEnabledPlugins(pluginsRoot, asEnabledPlugins(effective["enabledPlugins"]), enabledPluginRecords)) warnings.push(warning);
   const resolvedPluginConfigs: SdkPluginConfig[] = enabledPluginRecords.map((record) => ({ type: "local", path: record.installPath }));
   const plugins = loadPlugins([...(config.plugins ?? []), ...resolvedPluginConfigs], { cwd: config.cwd, brand });
   for (const rejection of plugins.rejected) {
@@ -1054,7 +1056,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // startup already prints one line per entry on stderr, once per session (plugin loading runs
   // exactly once, so no further dedupe is needed here the way a per-turn reload would require).
   for (const rejection of plugins.agentFileRejections) {
-    warnings.push(`plugin agent file "${rejection.filePath}" was rejected: ${rejection.reason} -- add "name:" and "description:" frontmatter to fix.`);
+    warnings.push(`plugin agent file "${rejection.filePath}" was rejected: ${rejection.reason} -- ${agentDefinitionRejectionFix(rejection)} to fix.`);
   }
   // Fix round 3 (M-5): the `hook-load-failed` diagnostic, as on claude -- a malformed hooks.json (parses,
   // but carries no "hooks" key) is a warning here too, the same "the plugin still loads, this just
@@ -1064,6 +1066,8 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // same fold, for any manifest custom-path override entry the loader could not use, across every
   // component the loader resolves one for.
   for (const warning of plugins.manifestPathWarnings) warnings.push(warning);
+  // Same fold, for a plugin's MCP config or SKILL.md that is present but could not be used.
+  for (const warning of plugins.componentFileWarnings ?? []) warnings.push(warning);
 
   // (3) SKILL INDEX. Addressed by the RESOLVED winter root -- never `permissionHome`.
   const skillIndex = SkillIndex.build({
@@ -1152,6 +1156,12 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   for (const rejection of [...settingsHooks.rejected, ...pluginHooks.rejected]) {
     warnings.push(`hook block from ${rejection.source}${rejection.path !== undefined ? ` (${rejection.path})` : ""} was rejected: ${rejection.reason}`);
   }
+  // Hooks that run, though not quite as they were written: a note, never a rejection. The host's own
+  // hooks (`config.hooks`) are the engine's to register; what is said about them is said here with the rest.
+  for (const { source, path, note } of [...settingsHooks.notes, ...pluginHooks.notes]) {
+    warnings.push(`note on a hook block from ${source}${path !== undefined ? ` (${path})` : ""}: ${note}`);
+  }
+  for (const note of hostHookTimeoutNotes(config.hooks)) warnings.push(`note on a hook from the host's options: ${note}`);
   const extraHookEntries: SourcedHookEntry[] = [...settingsHooks.entries, ...pluginHooks.entries];
 
   // (9) MCP SOURCES, in Lane S's stated precedence. The host's own explicit `config.mcpServers` is
@@ -1360,6 +1370,22 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
       // warning now says which. "ADDITION" stays verbatim (production-wiring.test.ts's own P5-G
       // describe block asserts the substring).
       `output style "${initOutputStyle}" is a PROJECT-tier style asking to drop the base prompt's coding-instructions section (\`keep-coding-instructions: false\`); this workspace is not host-trusted, so it has been applied as an ADDITION instead and the section has been kept (RULING P5-G)`,
+    );
+  }
+
+  // A selected style that resolved to nothing is not applied; say so, and where it was looked for.
+  // Only on the arm where styles apply at all (no caller-supplied prompt), and never for the default.
+  if (isAuthoredPromptRegion(config.systemPrompt) && styleForWarning === null && initOutputStyle !== DEFAULT_OUTPUT_STYLE) {
+    const styleSources = settingSources ?? (["user", "project", "local"] as const);
+    const looked = initOutputStyle.includes(":")
+      ? ["the enabled plugins' output styles"]
+      : [
+          ...(styleSources.includes("project") ? [join(config.cwd, brand.projectDirName, "output-styles", `${initOutputStyle}.md`)] : []),
+          ...(styleSources.includes("user") ? [join(winterHome, "output-styles", `${initOutputStyle}.md`)] : []),
+          "the built-in styles",
+        ];
+    warnings.push(
+      `output style "${initOutputStyle}" was not applied: no usable style of that name was found (looked in ${looked.join(", ")}); a style file is \`<name>.md\` opening with a \`---\` frontmatter block that a second \`---\` line closes`,
     );
   }
 
@@ -1763,10 +1789,22 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // nothing observable; it exists purely because `EnvFilterTier` has no fifth "managed" member.
   const settingsEnv: Record<string, string> = {};
   for (const tier of resolved.perSource) {
-    const tierEnv = tier.values.env;
+    const tierEnv: unknown = tier.values.env;
     if (tierEnv === undefined) continue;
+    const tierLabel = `settings (${tier.source}${tier.path !== undefined ? ` at ${tier.path}` : ""})`;
+    // An `env` block is a map of variable names to values. A tier whose `env` is any other shape
+    // contributes no variables, and a value that has no text (null, a list, an object) is left out;
+    // both are named here. A number or a boolean sets its text.
+    if (typeof tierEnv !== "object" || tierEnv === null || Array.isArray(tierEnv)) {
+      warnings.push(`${tierLabel}: \`env\` must be an object of variable names to values, so it is ignored -- got ${tierEnv === null ? "null" : Array.isArray(tierEnv) ? "an array" : `a ${typeof tierEnv}`}`);
+      continue;
+    }
+    for (const [key, value] of Object.entries(tierEnv)) {
+      if (settingsEnvText(value) !== undefined) continue;
+      warnings.push(`${tierLabel}: env.${key} must be text, a number or a boolean, so it is not set -- got ${value === null ? "null" : Array.isArray(value) ? "a list" : "an object"}`);
+    }
     const filterTier: EnvFilterTier = tier.source === "project" || tier.source === "local" || tier.source === "user" ? tier.source : "flag";
-    const filtered = filterSettingsEnv(tierEnv, filterTier, { hostManaged });
+    const filtered = filterSettingsEnv(tierEnv as Record<string, string>, filterTier, { hostManaged });
     for (const [key, value] of Object.entries(filtered)) {
       if (!(key in settingsEnv)) settingsEnv[key] = value;
     }

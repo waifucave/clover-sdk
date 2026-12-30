@@ -187,7 +187,9 @@ class ExecCell {
   private stopping: "limit" | "interrupt" | undefined;
   /** Fires at the stop: a call still queued for its computer's lock leaves the queue and is not started. */
   private readonly stopped = new AbortController();
-  private terminal: { kind: "done"; value?: string } | { kind: "error"; message: string } | undefined;
+  /** The tool calls that failed, by the worker's own number for them. */
+  private readonly failures = new Map<number, { name: string; error: string }>();
+  private terminal: { kind: "done"; value?: string; open?: number[]; notAwaited?: number[] } | { kind: "error"; message: string } | undefined;
   private settle!: () => void;
   private readonly ended = new Promise<void>((resolve) => (this.settle = resolve));
   // The clock: active time only, paused while one of this script's calls has a card open.
@@ -354,7 +356,7 @@ class ExecCell {
         this.opts.engine.write({ type: "system", subtype: "exec_notify", tool_use_id: this.opts.execToolUseId, text: message.text, session_id: this.opts.engine.sessionId });
         return;
       case "done":
-        this.terminal = { kind: "done", ...(message.value !== undefined ? { value: message.value } : {}) };
+        this.terminal = { kind: "done", ...(message.value !== undefined ? { value: message.value } : {}), ...(Array.isArray(message.open) ? { open: message.open } : {}), ...(Array.isArray(message.notAwaited) ? { notAwaited: message.notAwaited } : {}) };
         this.settle();
         return;
       case "error":
@@ -362,7 +364,13 @@ class ExecCell {
         this.settle();
         return;
       case "call":
-        this.track(message.callId, this.nestedCall(message.name, message.input));
+        this.track(
+          message.callId,
+          this.nestedCall(message.name, message.input).catch((err: unknown) => {
+            this.failures.set(message.callId, { name: message.name, error: err instanceof Error ? err.message : String(err) });
+            throw err;
+          }),
+        );
         return;
       case "describe":
         this.track(message.callId, Promise.resolve().then(() => this.describe(message.name)));
@@ -559,6 +567,13 @@ class ExecCell {
     const printed = this.items.length > 0 || this.spill !== undefined;
     if (this.terminal?.kind === "done") {
       if (!printed && this.terminal.value !== undefined) this.addText(this.terminal.value);
+      // The script never saw these fail: said here, or the failure is lost. Only a call nothing waited for is said to
+      // be one without `await`; another (the loser of a `Promise.race`) was waited for, and its answer came too late.
+      const notAwaited = new Set(this.terminal.notAwaited);
+      for (const [callId, failure] of [...this.failures].sort(([a], [b]) => a - b)) {
+        if (notAwaited.has(callId)) tail.push(`${failure.name} was called without await and failed: ${failure.error}`);
+        else if (this.terminal.open?.includes(callId)) tail.push(`${failure.name} failed after the script had ended: ${failure.error}`);
+      }
     } else if (this.terminal?.kind === "error") {
       isError = true;
       tail.push(`Script error: ${this.terminal.message}`);

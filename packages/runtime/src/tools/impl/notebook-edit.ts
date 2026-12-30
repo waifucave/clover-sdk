@@ -11,7 +11,8 @@ import { computeWritableRoots } from "../sandbox-run-inputs.ts";
 //
 // KNOWN, FLAGGED LIMITATION (for T8): cells are located by `id` (nbformat >= 4.5). A notebook
 // authored under an older nbformat with no per-cell `id` field can never be targeted by `cell_id` --
-// this executor does not invent a positional fallback.
+// this executor does not invent a positional fallback. The error for such a notebook says so, and names Edit
+// on the notebook's JSON as the way to change a cell (`noSuchCell`).
 //
 // Read-deny enforcement note (CLOSED, Task 8, RULING P3-E): the standing P2 evaluator's
 // `extractCandidateWritePaths`/`recognizeEditOperation` (permissions/{evaluator,edit-recognition}.ts)
@@ -118,6 +119,17 @@ function findCellIndex(cells: NotebookCell[], cellId: string): number {
   return cells.findIndex((cell) => cell["id"] === cellId);
 }
 
+/** The error for a `cell_id` no cell has: the ids there are to choose from, or that this notebook's cells have none. */
+function noSuchCell(cells: NotebookCell[], cellId: string, path: string): string {
+  const ids = cells.map((cell) => cell["id"]).filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (ids.length === 0 && cells.length > 0) {
+    return `no cell with id "${cellId}" in "${path}": its ${cells.length} cells have no ids (it was saved in a notebook format older than 4.5), so NotebookEdit cannot name one. Change the cell's text in the notebook's JSON with Edit.`;
+  }
+  if (ids.length === 0) return `no cell with id "${cellId}" in "${path}": the notebook has no cells. Add one with edit_mode 'insert' and no cell_id.`;
+  const shown = ids.slice(0, 30).join(", ");
+  return `no cell with id "${cellId}" in "${path}". Its cell ids: ${shown}${ids.length > 30 ? `, and ${ids.length - 30} more` : ""}.`;
+}
+
 function newCell(cellType: CellType, source: string): NotebookCell {
   return {
     id: randomUUID(),
@@ -191,8 +203,10 @@ const notebookEditExecutor: ToolExecutor = {
         } catch {
           return errorResult(`"${resolvedPath}" is not valid JSON`);
         }
-        if (!Array.isArray(notebook["cells"])) return errorResult(`"${resolvedPath}" is not a valid notebook (missing a "cells" array)`);
+        if (typeof notebook !== "object" || notebook === null || !Array.isArray(notebook["cells"])) return errorResult(`"${resolvedPath}" is not a valid notebook (missing a "cells" array)`);
         const cells = notebook["cells"] as NotebookCell[];
+        const notACell = cells.findIndex((cell) => typeof cell !== "object" || cell === null);
+        if (notACell !== -1) return errorResult(`"${resolvedPath}" is not a valid notebook (cell ${notACell + 1} is not an object)`);
         const language = extractLanguage(notebook["metadata"]);
 
         let resultCellId: string;
@@ -202,7 +216,7 @@ const notebookEditExecutor: ToolExecutor = {
 
         if (parsed.edit_mode === "replace") {
           const idx = findCellIndex(cells, parsed.cell_id!);
-          if (idx === -1) return errorResult(`no cell with id "${parsed.cell_id}" in "${resolvedPath}"`);
+          if (idx === -1) return errorResult(noSuchCell(cells, parsed.cell_id!, resolvedPath));
           const target = cells[idx]!;
           oldSource = sourceToString(target["source"]);
           target["source"] = parsed.new_source;
@@ -223,7 +237,7 @@ const notebookEditExecutor: ToolExecutor = {
           newSourceOut = parsed.new_source;
         } else if (parsed.edit_mode === "delete") {
           const idx = findCellIndex(cells, parsed.cell_id!);
-          if (idx === -1) return errorResult(`no cell with id "${parsed.cell_id}" in "${resolvedPath}"`);
+          if (idx === -1) return errorResult(noSuchCell(cells, parsed.cell_id!, resolvedPath));
           const removed = cells[idx]!;
           oldSource = sourceToString(removed["source"]);
           cells.splice(idx, 1);
@@ -234,7 +248,7 @@ const notebookEditExecutor: ToolExecutor = {
           let insertAt = 0;
           if (parsed.cell_id !== undefined) {
             const idx = findCellIndex(cells, parsed.cell_id);
-            if (idx === -1) return errorResult(`no cell with id "${parsed.cell_id}" in "${resolvedPath}" to insert after`);
+            if (idx === -1) return errorResult(noSuchCell(cells, parsed.cell_id, resolvedPath));
             insertAt = idx + 1;
           }
           const created = newCell(parsed.cell_type!, parsed.new_source);

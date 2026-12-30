@@ -272,6 +272,19 @@ describe("installPlugin: writes the V2 record AND enabledPlugins", () => {
 // real bug this test exists to catch; it is refused by construction (write-temp-then-rename never
 // exposes a partial write), so this test's job is to prove that holds under a REAL race, not to
 // pick which of the two legitimate outcomes shows up on this machine.
+describe("changes asked for together in one process", () => {
+  test("plugins installed at once are all installed and enabled", async () => {
+    const names = Array.from({ length: 8 }, (_, i) => `p${i}`);
+    writeFileSync(join(marketplaceDir, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "m", owner: { name: "test" }, plugins: names.map((name) => ({ name, source: `./plugins/${name}` })) }));
+    await addMarketplace(options, marketplaceDir);
+    const outcomes = await Promise.allSettled([...names.map((name) => installPlugin(options, `${name}@m`, "user")), installPlugin(options, "missing@m", "user")]);
+    expect(outcomes.map((o) => o.status)).toEqual([...names.map(() => "fulfilled" as const), "rejected"]);
+    expect((await listPlugins(options)).map((p) => [p.id, p.enabled])).toEqual(names.map((name) => [name, true]));
+    await Promise.all([uninstallPlugin(options, "p0@m", "user"), setPluginEnabled(options, "p1@m", "user", false), updatePlugin(options, "p2@m")]);
+    expect((await listPlugins(options)).map((p) => [p.id, p.enabled])).toEqual(names.slice(1).map((name) => [name, name !== "p1"]));
+  });
+});
+
 describe("a management file that cannot be read as what it should be", () => {
   const BAD = ["", "{\"plugins\": {", "[]", "null", "\"words\""];
 

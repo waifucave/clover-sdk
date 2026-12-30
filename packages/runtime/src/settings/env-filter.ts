@@ -115,18 +115,26 @@ export const HOST_MANAGED_REFUSED_ENV_PATTERNS: readonly RegExp[] = [
  */
 export const HOST_MANAGED_DISABLED_SETTINGS_KEYS: readonly string[] = ["apiKeyHelper"];
 
+/** The text a settings `env` value sets its variable to; `undefined` for a value that has none (null, a list, an object). */
+export function settingsEnvText(value: unknown): string | undefined {
+  return typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : undefined;
+}
+
 /**
  * Filters one settings tier's `env` block before it reaches the child's process env. `undefined`
- * input (no `env` block at all) yields `{}`, never a throw.
+ * input (no `env` block at all) yields `{}`, never a throw; so does an `env` that is not an object of
+ * names to values. A number or a boolean is passed as its text; null, a list or an object is left out.
  */
 export function filterSettingsEnv(env: Record<string, string> | undefined, tier: EnvFilterTier, opts: { hostManaged: boolean }): Record<string, string> {
-  if (env === undefined) return {};
+  if (typeof env !== "object" || env === null || Array.isArray(env)) return {};
   const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
+  for (const [key, value] of Object.entries(env) as Array<[string, unknown]>) {
+    const text = settingsEnvText(value);
+    if (text === undefined) continue;
     if (ALL_TIER_REFUSED_ENV.includes(key)) continue;
     if ((tier === "project" || tier === "local") && PROJECT_TIER_REFUSED_ENV.includes(key)) continue;
     if (opts.hostManaged && HOST_MANAGED_REFUSED_ENV_PATTERNS.some((re) => re.test(key))) continue;
-    out[key] = value;
+    out[key] = text;
   }
   return out;
 }

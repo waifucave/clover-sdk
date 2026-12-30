@@ -1,3 +1,4 @@
+import { jsonFault } from "../json-fault.ts";
 import { readSourceTextWithOrigin, type SourceOrigin, bindSourceObject, readSourceFileSync, readSourceDirectorySync, statSourceSync } from "../sandbox/source-read.ts";
 // Phase 5 Lane S (WS-11 §4, derived-shapes-p5 item (b)): `loadPlugins`.
 //
@@ -16,11 +17,11 @@ import type { Dirent } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
 import type { BrandProfile, SdkPluginConfig } from "@waifucave/clover-agent-sdk";
 import { parseSkillFile } from "../skills/frontmatter.ts";
-import { pluginNameError } from "../skills/frontmatter.ts";
+import { frontmatterEntries, pluginNameError } from "../skills/frontmatter.ts";
 import { parseAgentDefinitionFile } from "../subagents/definitions.ts";
 import type { AgentDefinitionRejection, PluginAgentDefinition } from "../subagents/definitions.ts";
 import { resolvesWithinPluginRoot } from "../permissions/file-rules.ts";
-import { manifestAuthor, readPluginManifest, type PluginManifest } from "./manifest.ts";
+import { manifestAuthor, readPluginManifest, stripByteOrderMark, type PluginManifest } from "./manifest.ts";
 import type { PluginBundle, PluginCommandEntry, PluginMetadata, PluginSkillEntry } from "./bundle.ts";
 
 export type PluginRejectionKind = "unsupported-type" | "missing" | "invalid-manifest" | "invalid-name" | "duplicate";
@@ -66,6 +67,14 @@ export interface LoadPluginsResult {
    * `production-wiring.ts` folds these into the same `warnings` list too.
    */
   manifestPathWarnings: string[];
+  /**
+   * A component file inside a plugin that DID load, present on disk but unusable: a `.mcp.json` /
+   * `mcp.json` that is not valid JSON or not a JSON object, a manifest `mcpServers` value that is not
+   * an object, and a skill's `SKILL.md` that cannot be read or has no usable frontmatter. Each entry
+   * names the plugin, the file and the reason. Absent when there is nothing to report.
+   * `production-wiring.ts` folds these into the same `warnings` list as the two fields above.
+   */
+  componentFileWarnings?: string[];
 }
 
 /**
@@ -149,7 +158,7 @@ function isFileEntry(dir: string, e: Dirent): boolean {
  * round 5, every entry a manifest `skills` override names (each an equally-shaped parent directory,
  * scanned exactly the way the default one is).
  */
-function scanPluginSkillsAt(skillsParentDir: string, pluginName: string): PluginSkillEntry[] {
+function scanPluginSkillsAt(skillsParentDir: string, pluginName: string, fileWarnings: string[]): PluginSkillEntry[] {
   let dirs: string[];
   try {
     dirs = readSourceDirectorySync(skillsParentDir, { withFileTypes: true })
@@ -162,15 +171,25 @@ function scanPluginSkillsAt(skillsParentDir: string, pluginName: string): Plugin
   const out: PluginSkillEntry[] = [];
   for (const dir of dirs) {
     const path = join(skillsParentDir, dir, "SKILL.md");
+    // A directory with no SKILL.md is not a skill and is passed over; a SKILL.md that is there but
+    // cannot be used is reported, in the wording `skills/loader.ts` uses for user and project skills.
+    const report = (reason: string): void => {
+      const warning = `plugin "${pluginName}"'s skill "${dir}" was not loaded: ${reason} -- ${path}`;
+      if (!fileWarnings.includes(warning)) fileWarnings.push(warning);
+    };
     let parsed: ReturnType<typeof parseSkillFile>, origin: SourceOrigin;
     try {
       if (!statSourceSync(path).isFile()) continue;
       const read = readSourceTextWithOrigin(path); origin = read.origin;
       parsed = parseSkillFile(read.text, dir);
-    } catch {
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") report(`SKILL.md could not be read: ${err instanceof Error ? err.message : String(err)}`);
       continue;
     }
-    if (!parsed) continue;
+    if (!parsed) {
+      report("no usable frontmatter: a SKILL.md needs a `---` fence at the very top of the file, closed by another `---` line");
+      continue;
+    }
     out.push(bindSourceObject({
       name: parsed.name,
       qualifiedName: `${pluginName}:${parsed.name}`,
@@ -210,12 +229,12 @@ function isInlineCommandsMap(declared: unknown): boolean {
 }
 
 /** A manifest `skills` override, merged additively with the default `skills/` directory (spec: plugin-manifest-paths.md). */
-function resolvePluginSkills(root: string, pluginName: string, declared: PluginManifest["skills"], warnings: string[]): PluginSkillEntry[] {
-  const defaults = scanPluginSkillsAt(join(root, "skills"), pluginName);
+function resolvePluginSkills(root: string, pluginName: string, declared: PluginManifest["skills"], warnings: string[], fileWarnings: string[]): PluginSkillEntry[] {
+  const defaults = scanPluginSkillsAt(join(root, "skills"), pluginName, fileWarnings);
   const override = resolveManifestComponentOverride(root, pluginName, "skills", declared, true, warnings);
   if (override === undefined) return defaults;
   const all: PluginSkillEntry[] = [...defaults];
-  for (const dir of override) all.push(...scanPluginSkillsAt(dir, pluginName));
+  for (const dir of override) all.push(...scanPluginSkillsAt(dir, pluginName, fileWarnings));
   return dedupeByName(all);
 }
 
@@ -225,9 +244,12 @@ function resolvePluginSkills(root: string, pluginName: string, declared: PluginM
  * readers of one file, deliberately: this one must not retain bodies (the same lazy discipline the
  * skill index follows), and the resolver must see the file as it is when the command actually runs.
  */
-/** ONE command file, parsed. Shared by the default-directory scan and a manifest override's own per-entry file case (fix round 5). `undefined` for an unreadable file, matching the default scan's own silent-skip posture. */
+/** ONE command file, parsed. Shared by the default-directory scan and a manifest override's own per-entry file case (fix round 5). `undefined` for an unreadable file, matching the default scan's own silent-skip posture, and for a file whose name could not be invoked. */
 function scanPluginCommandFile(path: string, pluginName: string): PluginCommandEntry | undefined {
   const name = basename(path, ".md");
+  // A typed `/name` ends at the first whitespace (`commands/resolver.ts`'s `splitCommand`), so a
+  // name that holds whitespace could never be invoked; such a file is not listed.
+  if (/\s/.test(name)) return undefined;
   let raw: string, origin: SourceOrigin;
   try {
     ({ text: raw, origin } = readSourceTextWithOrigin(path));
@@ -304,18 +326,14 @@ function resolveCommandsManifestOverride(
 }
 
 /** Minimal frontmatter attribute read; the resolver owns the authoritative parse of the same shape. */
-function frontmatterAttrs(raw: string): Record<string, string> {
+function frontmatterAttrs(file: string): Record<string, string> {
+  // Exactly one leading byte-order mark is skipped when looking for the fence.
+  const raw = stripByteOrderMark(file);
   if (!raw.startsWith("---")) return {};
   const end = raw.indexOf("\n---", 3);
   if (end < 0) return {};
   const attrs: Record<string, string> = {};
-  for (const line of raw.slice(3, end).split("\n")) {
-    const m = /^\s*([A-Za-z][A-Za-z0-9_-]*)\s*:\s*(.*)$/.exec(line);
-    if (!m) continue;
-    let v = m[2]!.trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-    attrs[m[1]!.toLowerCase()] = v;
-  }
+  for (const [key, value] of frontmatterEntries(raw.slice(3, end))) attrs[key.toLowerCase()] = value;
   return attrs;
 }
 
@@ -340,7 +358,7 @@ function scanPluginAgentFile(full: string, pluginName: string, out: Record<strin
     const read = readSourceTextWithOrigin(full);
     const parsed = parseAgentDefinitionFile(read.text, full);
     if (parsed.ok) out[parsed.name] = bindSourceObject({ ...parsed.definition, plugin: pluginName }, read.origin);
-    else rejected.push({ source: "plugin", filePath: parsed.filePath, reason: parsed.reason });
+    else rejected.push({ source: "plugin", filePath: parsed.filePath, reason: parsed.reason, ...(parsed.fix !== undefined ? { fix: parsed.fix } : {}) });
   } catch {
     // unreadable -- silently skipped, matching the default directory scan's own posture for the same case
   }
@@ -390,19 +408,30 @@ function scanPluginAgentsOverride(paths: readonly string[], pluginName: string):
 }
 
 /** Manifest `mcpServers` merged over any root MCP config file. The MANIFEST wins a name collision. */
-function collectMcpServers(root: string, manifest: PluginManifest | undefined): { servers: Record<string, unknown>; configPath?: string } {
+function collectMcpServers(root: string, pluginName: string, manifest: PluginManifest | undefined, warnings: string[]): { servers: Record<string, unknown>; configPath?: string } {
   const servers: Record<string, unknown> = {};
   let configPath: string | undefined;
   for (const file of PLUGIN_MCP_FILES) {
     const path = join(root, file);
-    let parsed: unknown;
+    let raw: string;
     try {
       if (!statSourceSync(path).isFile()) continue;
-      parsed = JSON.parse(readSourceFileSync(path, "utf8"));
+      raw = readSourceFileSync(path, "utf8");
     } catch {
-      continue; // absent, unreadable or malformed -- a broken plugin file never fails the load
+      continue; // absent or unreadable -- try the next spelling
     }
-    if (!isPlainObject(parsed)) continue;
+    // A malformed file never fails the load: it is reported and contributes nothing.
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(stripByteOrderMark(raw));
+    } catch (err) {
+      warnings.push(`plugin "${pluginName}"'s ${file} is not valid JSON, so no MCP servers were loaded from it: ${jsonFault(err)} -- ${path}`);
+      continue;
+    }
+    if (!isPlainObject(parsed)) {
+      warnings.push(`plugin "${pluginName}"'s ${file} must contain a JSON object, got ${Array.isArray(parsed) ? "an array" : typeof parsed}, so no MCP servers were loaded from it -- ${path}`);
+      continue;
+    }
     // Both shapes accepted: a `{ mcpServers: {...} }` wrapper (the pinned `.mcp.json` shape) and a
     // bare name->config map, which is what `Settings.mcpServers` itself looks like.
     const block = isPlainObject(parsed["mcpServers"]) ? (parsed["mcpServers"] as Record<string, unknown>) : parsed;
@@ -413,6 +442,8 @@ function collectMcpServers(root: string, manifest: PluginManifest | undefined): 
   const declared = manifest?.mcpServers;
   if (isPlainObject(declared)) {
     for (const [name, config] of Object.entries(declared)) servers[name] = config;
+  } else if (declared !== undefined) {
+    warnings.push(`plugin "${pluginName}"'s manifest "mcpServers" must be an object of server name to config, got ${Array.isArray(declared) ? "an array" : declared === null ? "null" : typeof declared} -- ignoring it`);
   }
   return { servers, ...(configPath !== undefined ? { configPath } : {}) };
 }
@@ -444,7 +475,7 @@ function collectMcpServers(root: string, manifest: PluginManifest | undefined): 
 function readHooksFile(path: string, pluginName: string, sourceLabel: string, warnings: string[]): unknown {
   try {
     if (!statSourceSync(path).isFile()) return undefined;
-    const parsed: unknown = JSON.parse(readSourceFileSync(path, "utf8"));
+    const parsed: unknown = JSON.parse(stripByteOrderMark(readSourceFileSync(path, "utf8")));
     if (!isPlainObject(parsed)) return undefined;
     const inner = parsed["hooks"];
     if (isPlainObject(inner)) return inner;
@@ -665,6 +696,7 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
   const agentFileRejections: AgentDefinitionRejection[] = [];
   const hookFileWarnings: string[] = [];
   const manifestPathWarnings: string[] = [];
+  const componentFileWarnings: string[] = [];
   const seenRoots = new Set<string>();
   const seenNames = new Set<string>();
 
@@ -708,8 +740,9 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
     // A manifest `name` overrides it -- and both paths run through the identical jail, which is what
     // makes the project dot-dir qualify as `<projectDir>:<skill>` the same way whichever route named it.
     const name = typeof manifest?.name === "string" && manifest.name.length > 0 ? manifest.name : basename(root);
-    if (pluginNameError(name) !== null) {
-      rejected.push({ path: declaredPath, kind: "invalid-name", reason: `${JSON.stringify(name)} is not a valid plugin name (a qualified skill is "<plugin>:<skill>", so the plugin name may not contain separators)` });
+    const nameError = pluginNameError(name);
+    if (nameError !== null) {
+      rejected.push({ path: declaredPath, kind: "invalid-name", reason: nameError });
       continue;
     }
     if (seenNames.has(name)) {
@@ -718,7 +751,7 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
     }
 
     const skipMcpDiscovery = config.skipMcpDiscovery === true;
-    const mcp = skipMcpDiscovery ? { servers: {} } : collectMcpServers(root, manifest);
+    const mcp = skipMcpDiscovery ? { servers: {} } : collectMcpServers(root, name, manifest, componentFileWarnings);
     // Fix round 3 (M-5), CORRECTED: `hooks/hooks.json` (claude's own file) and a manifest-embedded
     // `hooks` block are ADDITIVE, not either/or -- claude loads BOTH (its manifest schema documents
     // the manifest field as "in addition to those in hooks/hooks.json, if it exists"). The
@@ -798,7 +831,7 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
       ...(typeof manifest?.version === "string" ? { version: manifest.version } : {}),
       ...(manifestResult.path !== undefined ? { manifestPath: manifestResult.path } : {}),
       metadata: metadataOf(manifest),
-      skills: resolvePluginSkills(root, name, manifest?.skills, manifestPathWarnings),
+      skills: resolvePluginSkills(root, name, manifest?.skills, manifestPathWarnings, componentFileWarnings),
       commands: scannedCommands,
       agents: scannedAgents.agents,
       ...(hooks !== undefined ? { hooks } : {}),
@@ -813,5 +846,5 @@ export function loadPlugins(plugins: readonly SdkPluginConfig[] | undefined, opt
     });
   }
 
-  return { bundles, rejected, agentFileRejections, hookFileWarnings, manifestPathWarnings };
+  return { bundles, rejected, agentFileRejections, hookFileWarnings, manifestPathWarnings, ...(componentFileWarnings.length > 0 ? { componentFileWarnings } : {}) };
 }

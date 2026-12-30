@@ -1,7 +1,8 @@
 // `fetchWebPage` -- a fetch, read as a page: HTML converted to markdown, text decoded, binary flagged.
+import { decodeFetchedText, isBinaryText } from "./text.ts";
 import { convertFetchedHtmlPage, cutText, WEB_FETCH_HTML_TRUNCATION_NOTICE, type HtmlAnchor } from "./html.ts";
 import { MAX_URL_LENGTH } from "./url.ts";
-import { checkHostAllowed, fetchWebResource, timerMs, WEB_FETCH_TIMEOUT_MS, type WebFetchFailure, type WebFetchOptions } from "./net.ts";
+import { checkHostAllowed, fetchWebResource, timerMs, WEB_FETCH_MAX_BYTES, WEB_FETCH_MAX_ENCODED_BYTES, WEB_FETCH_TIMEOUT_MS, wholeBytes, type WebFetchFailure, type WebFetchOptions } from "./net.ts";
 import type { WebFetchCache, WebFetchCacheEntry } from "./cache.ts";
 
 export type WebPageKind = "html" | "text" | "binary";
@@ -67,10 +68,10 @@ export function classifyContentType(contentType: string): WebPageKind {
   return "binary";
 }
 
-/** XML by its type: `…/xml`, `…/xml-…` or `…+xml`. A type that only has "xml" in a longer name (an office document's) is not. */
+/** XML by its type: `…/xml`, `…/x-xml`, `…/xml-…` or `…+xml`. A type that only has "xml" in a longer name (an office document's) is not. */
 function isXmlType(ct: string): boolean {
   const type = (ct.split(";")[0] ?? "").trim();
-  return /\/xml(-|$)/.test(type) || type.endsWith("+xml");
+  return /\/(x-)?xml(-|$)/.test(type) || type.endsWith("+xml");
 }
 
 function hostOf(url: string): string | undefined {
@@ -149,6 +150,17 @@ async function cacheSet(cache: WebFetchCache, key: string, entry: WebFetchCacheE
   await within(() => cache.set(key, entry), wait);
 }
 
+/** Whether a fetch with these options could bring more of the page than the stored copy holds. */
+function couldBringMore(entry: WebFetchCacheEntry, options: WebFetchOptions): boolean {
+  // A whole page, or HTML that filled the converter: no byte limit gives more.
+  if (!entry.truncated || (entry.kind === "html" && entry.text.endsWith(WEB_FETCH_HTML_TRUNCATION_NOTICE))) return false;
+  const maxBytes = wholeBytes(options.maxBytes, WEB_FETCH_MAX_BYTES);
+  if (entry.cutAt) return (entry.cutAt.limit === "encoded" ? wholeBytes(options.maxEncodedBytes, WEB_FETCH_MAX_ENCODED_BYTES) : maxBytes) > entry.cutAt.bytes;
+  // An entry that does not say where it was cut (an earlier version's, or a cache's that keeps only the fields it knows):
+  // a text shows how long its body was at least (a U+FFFD may stand for a single byte); markdown does not.
+  return entry.kind === "html" || utf8Length(entry.text.replaceAll("\uFFFD", "?")) < maxBytes;
+}
+
 /**
  * Fetches `url` and reads it as a page. Every expected failure is a typed `WebFetchFailure` (see
  * `fetchWebResource`); this function does not throw for them.
@@ -159,8 +171,8 @@ export async function fetchWebPage(url: string | URL, options: FetchWebPageOptio
   if (cache !== undefined) {
     const stored = await cacheGet(cache, key, fetchOptions);
     // An HTML entry without links (stored by 0.0.58, or by a cache that keeps only the fields it knows)
-    // is a miss: a served HTML page always carries its links.
-    const hit = stored !== undefined && !(stored.kind === "html" && stored.links === undefined) ? stored : undefined;
+    // is a miss: a served HTML page always carries its links. So is one cut shorter than this call asks for.
+    const hit = stored !== undefined && !(stored.kind === "html" && stored.links === undefined) && !couldBringMore(stored, fetchOptions) ? stored : undefined;
     if (hit !== undefined) {
       const inputHost = hostOf(key);
       const finalHost = hostOf(hit.finalUrl);
@@ -189,19 +201,24 @@ export async function fetchWebPage(url: string | URL, options: FetchWebPageOptio
 
   const fetched = await fetchWebResource(url, fetchOptions);
   if (!fetched.ok) return fetched;
-  const kind = classifyContentType(fetched.contentType);
+  let kind = classifyContentType(fetched.contentType);
   let text = "";
   let title: string | undefined;
   let links: WebPageLink[] | undefined;
   let truncated = fetched.truncated;
   if (kind === "html") {
-    const converted = await convertFetchedHtmlPage(new TextDecoder("utf-8", { fatal: false }).decode(fetched.body));
+    const converted = await convertFetchedHtmlPage(decodeFetchedText(fetched.body, fetched.contentType, true));
     text = converted.text;
     if (converted.title !== undefined) title = cutText(converted.title, WEB_PAGE_TITLE_MAX_CHARACTERS).trim();
     links = linksFrom(converted.anchors, fetched.finalUrl);
     if (text.endsWith(WEB_FETCH_HTML_TRUNCATION_NOTICE)) truncated = true;
   } else if (kind === "text") {
-    text = new TextDecoder("utf-8", { fatal: false }).decode(fetched.body);
+    text = decodeFetchedText(fetched.body, fetched.contentType, false);
+    // Named as text (or not named at all), and not text.
+    if (isBinaryText(text)) {
+      kind = "binary";
+      text = "";
+    }
   }
   const page: WebPage = {
     ok: true,
@@ -220,7 +237,12 @@ export async function fetchWebPage(url: string | URL, options: FetchWebPageOptio
   };
   if (cache !== undefined && kind !== "binary") {
     const bytes = utf8Length(text) + (title !== undefined ? utf8Length(title) : 0) + (links ?? []).reduce((sum, link) => sum + utf8Length(link.url) + utf8Length(link.text), 0);
-    await cacheSet(cache, key, { finalUrl: page.finalUrl, status: page.status, statusText: page.statusText, contentType: page.contentType, kind, text, ...(title !== undefined ? { title } : {}), ...(links !== undefined ? { links: copyLinks(links) } : {}), truncated, bytes }, fetchOptions);
+    // A cut body holds exactly `maxBytes` when that is the cap that cut it.
+    const maxBytes = wholeBytes(fetchOptions.maxBytes, WEB_FETCH_MAX_BYTES);
+    const cutAt: WebFetchCacheEntry["cutAt"] = !fetched.truncated ? undefined
+      : fetched.body.byteLength >= maxBytes ? { limit: "decoded", bytes: maxBytes }
+      : { limit: "encoded", bytes: wholeBytes(fetchOptions.maxEncodedBytes, WEB_FETCH_MAX_ENCODED_BYTES) };
+    await cacheSet(cache, key, { finalUrl: page.finalUrl, status: page.status, statusText: page.statusText, contentType: page.contentType, kind, text, ...(title !== undefined ? { title } : {}), ...(links !== undefined ? { links: copyLinks(links) } : {}), truncated, ...(cutAt !== undefined ? { cutAt } : {}), bytes }, fetchOptions);
   }
   return page;
 }

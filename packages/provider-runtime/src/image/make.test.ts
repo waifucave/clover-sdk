@@ -93,6 +93,22 @@ describe("a picture is made", () => {
   });
 });
 
+describe("what a picture cost", () => {
+  test("a picture whose counts are missing or empty is kept, and its cost is not named", async () => {
+    const openai = (usage: unknown) => ({ data: [{ b64_json: b64(A) }], usage });
+    const google = (usageMetadata: unknown) => ({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: b64(A) } }] } }], usageMetadata });
+    const answers: [string, object][] = [
+      ["openai/gpt-image-2.6-flare", openai(null)], ["openai/gpt-image-2.6-flare", openai({ input_tokens_details: null, output_tokens: 9 })],
+      ["openai/gpt-image-2.6-flare", openai({ input_tokens_details: { text_tokens: 4 }, output_tokens: 9 })],
+      ["google/gemini-nano-banana-3", google(null)], ["google/gemini-nano-banana-3", google({ candidatesTokenCount: 9, candidatesTokensDetails: [{ modality: "IMAGE", tokenCount: 9 }] })],
+    ];
+    for (const [model, answer] of answers) {
+      const made = await make(model, provider(answer).url);
+      expect([made.images.length, made.costUsd]).toEqual([1, undefined]);
+    }
+  });
+});
+
 describe("no picture is made", () => {
   test("what the model's row doesn't list is refused before a request", async () => {
     const p = provider();

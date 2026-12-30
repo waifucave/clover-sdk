@@ -279,6 +279,10 @@ describe("assembler -- auto-memory", () => {
     expect(JSON.stringify(userContext({}, { autoMemoryEnabled: false }))).not.toContain("hidden");
   });
 
+  test("a non-text settings directory leaves the session on the default memory folder", () => {
+    expect(assemble({}, { autoMemoryDirectory: 7 as unknown as string })).toEqual(assemble({}, {}));
+  });
+
   test("`autoMemoryDirectory` relocates it", () => {
     const elsewhere = join(cwd, "custom-memory");
     mkdirSync(elsewhere, { recursive: true });
@@ -287,6 +291,12 @@ describe("assembler -- auto-memory", () => {
     expect(contextValue(entries, "claudeMd")).toContain("relocated fact");
     expect(assemble({}, { autoMemoryDirectory: elsewhere }).system).toContain(elsewhere);
     expect(assemble({}, { autoMemoryDirectory: elsewhere }).system).not.toContain(memoryDirFor({ cwd, home, env: {} }));
+  });
+
+  test.each([[5], [true], [["memory"]], [{ dir: "memory" }]] as Array<[unknown]>)("an `autoMemoryDirectory` of %p is not text, so memory stays at the computed default", (value) => {
+    const settings = { autoMemoryDirectory: value } as unknown as Settings;
+    expect(assemble({}, settings).system).toContain(memoryDirFor({ cwd, home, env: {} }));
+    expect(() => userContext({}, settings)).not.toThrow();
   });
 
   test("an explicit `SystemPromptInput.memoryDir` wins over the setting", () => {

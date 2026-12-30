@@ -70,6 +70,30 @@ describe("ReadMcpResourceTool executor", () => {
     expect(existsSync(join(ctx.tempDir, "mcp-resources"))).toBe(false);
   });
 
+  test("a text resource over the MCP output bound is cut: its size, its file with the whole text, its start and end", async () => {
+    const text = `first line\n${"a line of invented text\n".repeat(20_000)}last line`;
+    const client = createFakeConnectedMcpClient("s", { readResource: async (uri) => [{ uri, mimeType: "text/plain", text }, { uri: "text://small.txt", text: "small" }] });
+    const executor = createReadMcpResourceExecutor({ resolveLifecycle: () => createFakeMcpLifecycle({ connectedServers: { s: client } }) });
+    const result = await executor.execute({ server: "s", uri: "text://big.txt" }, makeCtx({ env: {} }));
+    expect(result.isError).toBeUndefined();
+    expect(result.output.length).toBeLessThan(10_000);
+    const { contents } = JSON.parse(result.output) as { contents: Array<{ uri: string; mimeType?: string; text: string }> };
+    expect(contents[0]).toMatchObject({ uri: "text://big.txt", mimeType: "text/plain" });
+    expect(contents[0]!.text).toContain("Output too large (468.8KB). Full output saved to: ");
+    expect(contents[0]!.text).toContain("first line");
+    expect(contents[0]!.text).toContain("last line");
+    expect(readFileSync(/saved to: (.+)$/m.exec(contents[0]!.text)![1]!, "utf8")).toBe(text);
+    expect(contents[1]).toEqual({ uri: "text://small.txt", text: "small" });
+  });
+
+  test("a resource of a great many small texts is bounded too, and saved as a whole", async () => {
+    const client = createFakeConnectedMcpClient("s", { readResource: async () => Array.from({ length: 20_000 }, (_, i) => ({ uri: `text://${i}`, text: "small" })) });
+    const executor = createReadMcpResourceExecutor({ resolveLifecycle: () => createFakeMcpLifecycle({ connectedServers: { s: client } }) });
+    const result = await executor.execute({ server: "s", uri: "text://all" }, makeCtx({ env: {} }));
+    expect(result.output.length).toBeLessThan(10_000);
+    expect(JSON.parse(readFileSync(/saved to: (.+)$/m.exec(result.output)![1]!, "utf8")).contents).toHaveLength(20_000);
+  });
+
   test("blob resource: saved under <tempDir>/mcp-resources/ with a path marker, byte-identical content, correct extension", async () => {
     const bytes = Buffer.from([0xde, 0xad, 0xbe, 0xef]);
     const client = createFakeConnectedMcpClient("s", {

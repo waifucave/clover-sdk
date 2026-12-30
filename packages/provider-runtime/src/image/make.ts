@@ -2,9 +2,9 @@
 //
 // The key: as for `transcribe` (`../speech/transcribe.ts`). What the model's row doesn't list is refused before a request, so that nothing is paid for a size
 // one didn't ask for. Nothing of the words or the pictures is kept, logged or put into an error.
-import { IMAGE_MODELS, type ImageFormat, type ImageModelDescriptor } from "@waifucave/clover-provider-catalog";
+import { IMAGE_MODELS, scanForSecrets, type ImageFormat, type ImageModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { createEndpointPolicy } from "../endpoint-policy.ts";
-import { normalizeHttpError } from "../errors.ts";
+import { normalizeHttpError, parseProviderErrorMessage, redactCredentialMaterial } from "../errors.ts";
 import { ProviderRequestError, callerStopped, fetchDocument, providerTransportActive, readRefusalBody } from "../http.ts";
 import { createRetryPolicy, withRetry } from "../retry.ts";
 import { IMAGE_WIRES, type GivenImage, type ImageWireAnswer } from "./wire.ts";
@@ -50,6 +50,25 @@ export interface MadeImages {
   costUsd?: number;
 }
 
+/** What is known of a call that came to no picture beside its error. The words are the provider's own and may repeat the person's, so no error message holds them:
+ * they are for the person alone. */
+export interface NoPicture {
+  words?: string;
+  /** The model ran, or may have: it may be billed. */
+  ran?: true;
+}
+const about = new WeakMap<object, NoPicture>();
+export function noPicture(err: unknown): NoPicture {
+  return (typeof err === "object" && err !== null ? about.get(err) : undefined) ?? {};
+}
+const WORDS_MAX = 600;
+function withWords(err: ProviderRequestError, said: string | undefined, secrets: readonly string[], ran?: true): ProviderRequestError {
+  const line = redactCredentialMaterial(said ?? "", secrets).replace(/\s+/g, " ").trim();
+  const words = line === "" || scanForSecrets(line).length > 0 ? undefined : line.length > WORDS_MAX ? `${line.slice(0, WORDS_MAX).replace(/[\uD800-\uDBFF]$/, "")}…` : line;
+  about.set(err, { ...(words !== undefined ? { words } : {}), ...(ran === true ? { ran } : {}) });
+  return err;
+}
+
 const refused = (message: string): ProviderRequestError => new ProviderRequestError({ code: "capability", message, retryable: false });
 
 export function imageModel(id: string): ImageModelDescriptor | undefined {
@@ -66,7 +85,7 @@ function sizeFits(m: ImageModelDescriptor, size: string): boolean {
 }
 
 /** Why the model can't be asked for that, or `undefined`. */
-function trouble(m: ImageModelDescriptor, r: ImageRequest): string | undefined {
+export function imageRequestTrouble(m: ImageModelDescriptor, r: ImageRequest): string | undefined {
   const images = r.images ?? [];
   if (typeof r.prompt !== "string" || r.prompt.trim() === "") return "there are no words to make a picture from";
   if (m.maxPromptChars !== undefined && r.prompt.length > m.maxPromptChars) return `${m.displayName} takes at most ${m.maxPromptChars} characters`;
@@ -89,7 +108,7 @@ export async function makeImages(req: ImageRequest): Promise<MadeImages> {
   const wire = model?.built === true ? IMAGE_WIRES[model.protocol] : undefined;
   if (model === undefined || wire === undefined) throw refused(`"${String(req.model)}" isn't an image model this package calls`);
   if (req.apiKey === undefined && !providerTransportActive()) throw new ProviderRequestError({ code: "auth", message: `no key for ${model.provider}`, retryable: false });
-  const why = trouble(model, req);
+  const why = imageRequestTrouble(model, req);
   if (why !== undefined) throw refused(why);
 
   const at = (req.baseUrl ?? model.endpoint).replace(/\/+$/, "");
@@ -98,6 +117,7 @@ export async function makeImages(req: ImageRequest): Promise<MadeImages> {
   const out = wire.request(model, at, {
     prompt: req.prompt, images: req.images ?? [], mask: req.mask, size: req.size, aspectRatio: req.aspectRatio, quality: req.quality, count: req.count, format: req.format, transparent: req.transparent === true,
   });
+  const secrets = req.apiKey !== undefined ? [req.apiKey] : [];
   const headers = { accept: "application/json", ...out.headers, ...(req.apiKey !== undefined ? wire.key(req.apiKey) : {}) };
 
   const answer = await withRetry(async () => {
@@ -107,10 +127,11 @@ export async function makeImages(req: ImageRequest): Promise<MadeImages> {
       method: "POST", headers, body: out.body as BodyInit, policy: made.policy, timeoutMs: req.timeoutMs ?? 600_000, documentTimeoutMs: req.bodyTimeoutMs ?? 300_000, maxBodyBytes: 512 * 1024 * 1024, ...(req.signal !== undefined ? { signal: req.signal } : {}),
     });
     if (!res.ok) {
-      const failure = normalizeHttpError(res.status, res.headers, await readRefusalBody(res), req.apiKey !== undefined ? [req.apiKey] : []);
+      const body = await readRefusalBody(res);
+      const failure = normalizeHttpError(res.status, res.headers, body, secrets), said = parseProviderErrorMessage(body);
       // OpenAI's code for words or pictures its safety system refuses (the image generation guide: `error.code` is the stable one).
-      if (failure.providerCode === "moderation_blocked") throw refused(`${model.displayName} refused the request (moderation_blocked)`);
-      throw new ProviderRequestError(failure);
+      if (failure.providerCode === "moderation_blocked") throw withWords(refused(`${model.displayName} refused the request (moderation_blocked)`), said, secrets);
+      throw withWords(new ProviderRequestError(failure), said, secrets);
     }
     const body = await res.text();
     let read: ImageWireAnswer | undefined;
@@ -125,6 +146,6 @@ export async function makeImages(req: ImageRequest): Promise<MadeImages> {
     throw req.signal?.aborted === true ? callerStopped() : err;
   });
 
-  if (answer.images.length === 0) throw refused(`${model.displayName} made no picture${answer.why !== undefined && /^[A-Z_]{1,40}$/.test(answer.why) ? ` (${answer.why})` : ""}`);
+  if (answer.images.length === 0) throw withWords(refused(`${model.displayName} made no picture${answer.why !== undefined && /^[A-Z_]{1,40}$/.test(answer.why) ? ` (${answer.why})` : ""}`), answer.said, secrets, answer.ran);
   return { images: answer.images, ...(answer.costUsd !== undefined ? { costUsd: answer.costUsd } : {}) };
 }

@@ -289,14 +289,34 @@ describe("parseAgentDefinitionFile (spawn-surface parity: name+description requi
     const raw = ["---", "name: 123", "description: d", "---", "body"].join("\n");
     const parsed = parseAgentDefinitionFile(raw, "x.md");
     expect(parsed.ok).toBe(false);
-    expect(!parsed.ok && parsed.reason).toContain('missing required frontmatter field "name"');
+    expect(!parsed.ok && parsed.reason).toBe('frontmatter field "name" must be text, but is the number 123');
+    expect(!parsed.ok && parsed.fix).toBe('put the name in quotes, e.g. name: "123"');
   });
 
   test("a non-string description (real YAML boolean, unquoted) is rejected, not stringified", () => {
     const raw = ["---", "name: x", "description: true", "---", "body"].join("\n");
     const parsed = parseAgentDefinitionFile(raw, "x.md");
     expect(parsed.ok).toBe(false);
-    expect(!parsed.ok && parsed.reason).toContain('missing required frontmatter field "description"');
+    expect(!parsed.ok && parsed.reason).toBe('frontmatter field "description" must be text, but is the boolean true');
+    expect(!parsed.ok && parsed.fix).toBe('put the description in quotes, e.g. description: "true"');
+  });
+
+  test("a frontmatter block with no closing fence is rejected as unclosed, not as a missing name", () => {
+    const parsed = parseAgentDefinitionFile("---\nname: helper\ndescription: Answers questions.\n\nAnswer briefly.\n", "f.md");
+    expect(parsed.ok).toBe(false);
+    expect(!parsed.ok && parsed.reason).toBe('the frontmatter block starting with "---" has no closing "---"');
+    expect(!parsed.ok && parsed.fix).toBe('add a line holding only "---" after the last frontmatter field');
+  });
+
+  test("an empty body is rejected with a remedy about the body", () => {
+    const parsed = parseAgentDefinitionFile("---\nname: helper\ndescription: Answers questions.\n---\n", "f.md");
+    expect(!parsed.ok && parsed.reason).toContain("no prompt body");
+    expect(!parsed.ok && parsed.fix).toBe("write the agent's instructions below the frontmatter block");
+  });
+
+  test("a name containing ':' is rejected with a remedy about the name", () => {
+    const parsed = parseAgentDefinitionFile("---\nname: team:helper\ndescription: Answers questions.\n---\nAnswer briefly.", "f.md");
+    expect(!parsed.ok && parsed.fix).toBe('choose a name that does not start with "-" and has no ":" in it');
   });
 
   test("an empty scalar field (model: with nothing after) is YAML null, so the field is simply absent -- never an empty string", () => {
@@ -466,6 +486,24 @@ describe("createAgentDefinitionRejectionReporter (review r2 finding 2)", () => {
     expect(lines[0]).toContain("/home/.winter/agents/broken.md");
     expect(lines[0]).toContain('missing required frontmatter field "name"');
     expect(lines[0]).toContain('add "name:" and "description:" frontmatter');
+  });
+
+  test("a rejection that carries its own remedy prints that remedy, not the name-and-description one", () => {
+    const { write, lines } = capturingWriter();
+    const report = createAgentDefinitionRejectionReporter(write);
+    const parsed = parseAgentDefinitionFile("---\nname: helper\ndescription: Answers questions.\n\nAnswer briefly.\n", "/home/.winter/agents/open.md");
+    if (parsed.ok) throw new Error("expected a rejection");
+    report({ source: "user", filePath: parsed.filePath, reason: parsed.reason, ...(parsed.fix !== undefined ? { fix: parsed.fix } : {}) });
+    expect(lines).toEqual(['winter: agent definition rejected -- /home/.winter/agents/open.md (the frontmatter block starting with "---" has no closing "---"); fix: add a line holding only "---" after the last frontmatter field.\n']);
+  });
+
+  test("a directory scan hands the reporter each file's own remedy", () => {
+    const home = mkTemp("winter-defs-home-");
+    mkdirSync(join(home, ".winter", "agents"), { recursive: true });
+    writeFileSync(join(home, ".winter", "agents", "numbered.md"), "---\nname: 123\ndescription: Answers questions.\n---\nAnswer briefly.\n");
+    const rejections: AgentDefinitionRejection[] = [];
+    loadAgentDefinitions({ cwd: mkTemp("winter-defs-cwd-"), home, trustedWorkspace: false, ...NO_BUILTINS, onReject: (r) => rejections.push(r) });
+    expect(rejections.map((r) => r.fix)).toEqual(['put the name in quotes, e.g. name: "123"']);
   });
 
   test("a repeated rejection of the SAME file path is reported only ONCE", () => {

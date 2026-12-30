@@ -1,3 +1,4 @@
+import { jsonFault } from "../json-fault.ts";
 import { readSourceFileSync } from "../sandbox/source-read.ts";
 // WS-21 lane L1b, Task L1b.2 (spec §5.2/§6.3 item 5, Contract B): reads `<pluginsRoot>/installed_plugins.json`
 // -- the SAME V2 document `@waifucave/clover-agent-sdk`'s `packages/sdk/src/plugins/manage.ts`
@@ -18,6 +19,7 @@ import { readSourceFileSync } from "../sandbox/source-read.ts";
 
 import { join } from "node:path";
 import { resolveMarketplacePluginPath } from "@waifucave/clover-agent-sdk";
+import { stripByteOrderMark } from "./manifest.ts";
 
 export interface PluginRecord {
   /** The `installed_plugins.json` key this record came from -- see the header for why. */
@@ -66,7 +68,7 @@ export function readInstalledPlugins(pluginsRoot: string): PluginRecord[] {
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(stripByteOrderMark(raw));
   } catch {
     return [];
   }
@@ -122,18 +124,18 @@ function readKnownDirectoryMarketplaces(pluginsRoot: string): Record<string, str
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(stripByteOrderMark(raw));
   } catch {
     return {};
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(parsed as Record<string, unknown>)) {
-    const rec = value as KnownMarketplaceRecordRaw;
+    const rec = value as KnownMarketplaceRecordRaw | null;
     // Only "directory" marketplaces are read in place -- the other three kinds (git/github/url)
     // need a fetch this synchronous, offline reader cannot perform (manage.ts's own
     // resolvePluginSourcePath refuses them identically, for the identical reason).
-    if (rec.source?.source !== "directory") continue;
+    if (rec?.source?.source !== "directory") continue;
     if (typeof rec.installLocation !== "string" || rec.installLocation.length === 0) continue;
     out[name] = rec.installLocation;
   }
@@ -155,15 +157,15 @@ function resolveDirectoryMarketplacePluginPath(installLocation: string, pluginNa
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(stripByteOrderMark(raw));
   } catch {
     return undefined;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
   const manifest = parsed as { plugins?: unknown; metadata?: { pluginRoot?: unknown } };
   if (!Array.isArray(manifest.plugins)) return undefined;
-  const entry = (manifest.plugins as MarketplaceManifestPluginEntryRaw[]).find((p) => p.name === pluginName);
-  if (entry === undefined) return undefined;
+  const entry = (manifest.plugins as Array<MarketplaceManifestPluginEntryRaw | null>).find((p) => p?.name === pluginName);
+  if (entry === undefined || entry === null) return undefined;
   // Fix round 3 (I-1, security): the ONE resolver shared with `@waifucave/clover-agent-sdk`'s own
   // `manage.ts` (marketplace-path.ts's own header) -- a bare `resolve(installLocation, pluginRoot,
   // entry.source)` here let `source: "../../x"` / `source: "/abs"` / `pluginRoot: "/etc"` escape the
@@ -214,4 +216,40 @@ export function resolveEnabledPlugins(pluginsRoot: string, enabled: Record<strin
     out.push({ id: key, installPath, scope: "user" });
   }
   return out;
+}
+
+/**
+ * What `resolveEnabledPlugins` passed over without loading, one line each, for the session's warnings:
+ * an install registry that is there but cannot be read as one, and every plugin the settings turn on
+ * that resolved to nothing (`resolved` is that function's own result for the same arguments).
+ */
+export function describeUnresolvedEnabledPlugins(pluginsRoot: string, enabled: Record<string, boolean> | undefined, resolved: readonly PluginRecord[]): string[] {
+  if (enabled === undefined) return [];
+  const wanted = Object.entries(enabled).filter(([, isEnabled]) => isEnabled === true).map(([key]) => key);
+  if (wanted.length === 0) return [];
+  const warnings: string[] = [];
+  const registryPath = join(pluginsRoot, "installed_plugins.json");
+  let raw: string | undefined;
+  try {
+    raw = readSourceFileSync(registryPath, "utf8");
+  } catch {
+    raw = undefined; // absent or unreadable: every enabled plugin is then simply not installed
+  }
+  if (raw !== undefined) {
+    let parsed: unknown;
+    let problem: string | undefined;
+    try {
+      parsed = JSON.parse(stripByteOrderMark(raw));
+    } catch (err) {
+      problem = `is not valid JSON (${jsonFault(err)})`;
+    }
+    const plugins = typeof parsed === "object" && parsed !== null ? (parsed as RawInstalledPluginsFile).plugins : undefined;
+    if (problem === undefined && (typeof plugins !== "object" || plugins === null || Array.isArray(plugins))) problem = 'has no "plugins" object';
+    if (problem !== undefined) warnings.push(`the plugin install registry ${registryPath} ${problem}, so no installed plugin could be found through it`);
+  }
+  const found = new Set(resolved.map((record) => record.id));
+  for (const key of wanted) {
+    if (!found.has(key)) warnings.push(`plugin "${key}" is enabled in settings but is not installed, so it was not loaded`);
+  }
+  return warnings;
 }

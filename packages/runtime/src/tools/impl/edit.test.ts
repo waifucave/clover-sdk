@@ -411,3 +411,49 @@ describe("Edit -- result shape and post-edit read state", () => {
     }
   });
 });
+
+describe("Edit -- old_string that differs from the file only in its line endings", () => {
+  test("LF text against a CRLF file: the error names the line endings and nothing changes", async () => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "windows.txt");
+      writeFileSync(file, "first\r\nsecond\r\nthird\r\n");
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      const result = await editExecutor().execute({ file_path: file, old_string: "first\nsecond", new_string: "1\n2" }, ctx);
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe(`Error: old_string not found in "${file}". Nothing changed. The file's lines end with CRLF (\\r\\n) and old_string's with LF (\\n): write each line break in old_string and new_string as \\r\\n.`);
+      expect(readFileSync(file, "utf8")).toBe("first\r\nsecond\r\nthird\r\n");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("CRLF text against an LF file: the error names the line endings", async () => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "unix.txt");
+      writeFileSync(file, "first\nsecond\n");
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      const result = await editExecutor().execute({ file_path: file, old_string: "first\r\nsecond", new_string: "1\r\n2" }, ctx);
+      expect(result.output).toBe(`Error: old_string not found in "${file}". Nothing changed. The file's lines end with LF (\\n) and old_string's with CRLF (\\r\\n): write each line break in old_string and new_string as \\n.`);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("text that is not in the file at all keeps the plain error", async () => {
+    const { dir, cleanup } = fixtureDir();
+    try {
+      const file = join(dir, "windows.txt");
+      writeFileSync(file, "first\r\nsecond\r\n");
+      const ctx = makeCtx(dir);
+      readFully(ctx.readState, file);
+      const result = await editExecutor().execute({ file_path: file, old_string: "first\nthird", new_string: "x" }, ctx);
+      expect(result.output).toBe(`Error: old_string not found in "${file}". Nothing changed. Read the current text and match it exactly.`);
+    } finally {
+      cleanup();
+    }
+  });
+});

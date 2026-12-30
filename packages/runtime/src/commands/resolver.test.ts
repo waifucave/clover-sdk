@@ -79,6 +79,37 @@ describe("FilesystemCommandResolver: `.winter/commands/<name>.md` creates `/name
   });
 });
 
+describe("FilesystemCommandResolver: command files saved with CRLF line endings", () => {
+  test("a command saved with CRLF keeps its description and argument hint", async () => {
+    const repo = mkTemp("winter-cmd-crlf-");
+    writeCommand(repo, "tidy", "---\r\ndescription: tidies notes\r\nargument-hint: <folder>\r\n---\r\n\r\nTidy $ARGUMENTS");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-crlf-home-") });
+    expect(resolver.list()).toContainEqual({ name: "tidy", description: "tidies notes", argumentHint: "<folder>", source: "project" });
+    expect(await resolver.resolve("/tidy notes", repo)).toMatchObject({ kind: "expand", text: "Tidy notes" });
+  });
+});
+
+describe("FilesystemCommandResolver: command files that start with a byte-order mark", () => {
+  test("the frontmatter feeds the listing and is stripped from the expanded text", async () => {
+    const repo = mkTemp("winter-cmd-bom-");
+    writeCommand(repo, "tidy", "\uFEFF---\ndescription: tidies notes\n---\n\nTidy $ARGUMENTS");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-bom-home-") });
+    expect(resolver.list().find((c) => c.name === "tidy")).toEqual({ name: "tidy", description: "tidies notes", source: "project" });
+    expect(await resolver.resolve("/tidy notes", repo)).toMatchObject({ kind: "expand", text: "Tidy notes" });
+  });
+});
+
+describe("FilesystemCommandResolver: a command file saved with a byte-order mark", () => {
+  test("its frontmatter is read and stripped like any other's", async () => {
+    const repo = mkTemp("winter-cmd-bom-");
+    writeCommand(repo, "deploy", "\uFEFF---\ndescription: ships it\nargument-hint: <env>\n---\n\nDeploy to $ARGUMENTS.");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-bom-home-") });
+    const result = await resolver.resolve("/deploy staging", repo);
+    expect(result).toEqual({ kind: "expand", text: "Deploy to staging.", source: join(repo, ".winter", "commands", "deploy.md") });
+    expect(resolver.list().find((c) => c.name === "deploy")).toEqual({ name: "deploy", description: "ships it", argumentHint: "<env>", source: "project" });
+  });
+});
+
 describe("FilesystemCommandResolver: symlinked command files (WS-21 §6.3 item 1)", () => {
   test("a symlinked command `.md` resolves like a real one (claude parity)", async () => {
     const repo = mkTemp("winter-cmd-link-");
@@ -436,7 +467,17 @@ describe("m2: a command file may not claim a qualified `<plugin>:<name>` identit
     expect(await resolver.resolve("/ship", repo)).toEqual({ kind: "none" });
   });
 
-  test("the colon jail is the ONLY restriction -- an ordinary stem is untouched whatever its case", async () => {
+  test("a command file whose stem is empty or holds whitespace is not listed; ordinary ones still are", async () => {
+    const repo = mkTemp("winter-cmd-stem-");
+    writeCommand(repo, "My Command", "---\ndescription: tidies notes\n---\nTidy the notes.");
+    writeCommand(repo, "", "Sort the notes.");
+    writeCommand(repo, "tidy", "Tidy the notes.");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-stem-home-") });
+    expect(resolver.list().filter((c) => c.source === "project").map((c) => c.name)).toEqual(["tidy"]);
+    expect(await resolver.resolve("/tidy", repo)).toMatchObject({ kind: "expand", text: "Tidy the notes." });
+  });
+
+  test("the colon jail leaves an ordinary stem untouched whatever its case", async () => {
     const repo = mkTemp("winter-cmd-m2-ok-");
     writeCommand(repo, "Fix_Bug", "FIX IT");
     const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-m2-ok-home-") });
@@ -599,5 +640,25 @@ describe("resolve() -- fix round 7, an ordinary command file is NOT given the JS
     const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-skill-r7-plain-home2-"), skills: index });
     const result = await resolver.resolve("/echoargs a b", repo);
     expect(result).toMatchObject({ kind: "expand", text: "run a b_JSON now" });
+  });
+});
+
+describe("FilesystemCommandResolver: a description written as a block", () => {
+  test("a command whose description is a block keeps its text", () => {
+    const repo = mkTemp("winter-cmd-block-");
+    writeCommand(repo, "tidy", "---\ndescription: |\n  Tidies the notes folder.\nargument-hint: <folder>\n---\n\nTidy $ARGUMENTS");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-block-home-") });
+    expect(resolver.list()).toContainEqual({ name: "tidy", description: "Tidies the notes folder.", argumentHint: "<folder>", source: "project" });
+  });
+});
+
+describe("FilesystemCommandResolver: a description and argument hint nested under another key", () => {
+  test("they are the command's when the file has none at the top", () => {
+    const repo = mkTemp("winter-cmd-nested-");
+    writeCommand(repo, "tidy", "---\nmetadata:\n  description: tidies notes\n  argument-hint: <folder>\n---\n\nTidy $ARGUMENTS");
+    writeCommand(repo, "sort", "---\nDescription: sorts notes\nmetadata:\n  description: something else\n---\n\nSort $ARGUMENTS");
+    const resolver = FilesystemCommandResolver.build({ cwd: repo, winterHome: mkTemp("winter-cmd-nested-home-") });
+    expect(resolver.list()).toContainEqual({ name: "tidy", description: "tidies notes", argumentHint: "<folder>", source: "project" });
+    expect(resolver.list()).toContainEqual({ name: "sort", description: "sorts notes", source: "project" });
   });
 });

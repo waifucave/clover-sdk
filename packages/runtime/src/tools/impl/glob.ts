@@ -121,6 +121,9 @@ async function execute(rawInput: unknown, ctx: ToolExecutionContext): Promise<To
   const truncated = total > MAX_PATHS;
   const shown = withMtime.slice(0, MAX_PATHS).map((x) => x.p);
 
+  // `structured` is what an `exec` script gets: no paths.
+  if (total === 0) return { output: `No files match ${JSON.stringify(input.pattern)} in ${scanRoot}.`, structured: "" };
+
   let body = shown.join("\n");
   if (truncated) {
     body += (shown.length > 0 ? "\n\n" : "") + `[Truncated to ${MAX_PATHS} of ${total} total matches, sorted by modification time (newest first). Narrow the pattern or path for a smaller result.]`;

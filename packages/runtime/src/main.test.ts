@@ -79,3 +79,11 @@ test("a long result reaches a host that reads late, whole and before the exit", 
   const result = messages.find((m) => m.type === "result");
   expect(result?.result?.length).toBeGreaterThan(said.length);
 });
+
+test("a config with an agent that has no description is refused by the runtime too, by the agent's name", async () => {
+  const config = { sessionId: crypto.randomUUID(), cwd: import.meta.dir, model: "winter-test/echo", permissionMode: "default", persistSession: false, settingSources: [], brand: WINTER_BRAND, agents: { reader: { prompt: "You read." } } };
+  const proc = Bun.spawn([process.execPath, MAIN_PATH, "--run", "--config-json", JSON.stringify(config)], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  expect(await new Response(proc.stderr).text()).toContain('winter: fatal: Error: invalid options: agents: the definition of "reader" needs a description (a string)');
+  expect(await new Response(proc.stdout).text()).toBe("");
+  expect(await proc.exited).toBe(1);
+});

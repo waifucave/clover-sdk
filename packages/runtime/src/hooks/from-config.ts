@@ -31,6 +31,26 @@ import { FAIL_CLOSED_EVENTS } from "./runner.ts";
 
 const KNOWN_HOOK_EVENTS: ReadonlySet<string> = new Set(HOOK_EVENTS);
 
+/** The longest hook timeout, in seconds, a timer can hold (2^31-1 ms): a longer one would fire at once. */
+const MAX_HOOK_TIMEOUT_SECONDS = 2_147_483;
+
+function isUsableTimeout(timeout: unknown): timeout is number {
+  return typeof timeout === "number" && timeout > 0 && timeout <= MAX_HOOK_TIMEOUT_SECONDS;
+}
+
+/** What a person reads about a timeout that cannot be kept; `whose` names the hook or the group it is on. */
+function unusableTimeoutNote(whose: string, timeout: unknown): string {
+  const given = typeof timeout === "number" ? String(timeout) : (JSON.stringify(timeout) ?? String(timeout));
+  return `the "timeout" of ${whose} is ${given.length > 100 ? `${given.slice(0, 100)}...` : given}; it must be a number of seconds above 0 and at most ${MAX_HOOK_TIMEOUT_SECONDS}, so the default timeout is used`;
+}
+
+/** One line per host-supplied matcher group whose `timeout` cannot be kept: its hooks run with the default one. */
+export function hostHookTimeoutNotes(config: RuntimeHooksConfig | undefined): string[] {
+  return Object.entries(config ?? {}).flatMap(([event, groups]) =>
+    !KNOWN_HOOK_EVENTS.has(event) ? [] : (groups ?? []).flatMap((group, groupIndex) => (group.timeoutSec === undefined || isUsableTimeout(group.timeoutSec) ? [] : [unusableTimeoutNote(`${event} matcher group ${groupIndex}`, group.timeoutSec)])),
+  );
+}
+
 export function buildHookEntriesFromConfig(config: RuntimeHooksConfig | undefined): SourcedHookEntry[] {
   if (!config) return [];
   const entries: SourcedHookEntry[] = [];
@@ -45,7 +65,7 @@ export function buildHookEntriesFromConfig(config: RuntimeHooksConfig | undefine
           event: event as HookEvent,
           ...(group.matcher !== undefined ? { matcher: group.matcher } : {}),
           source: group.source,
-          ...(group.timeoutSec !== undefined ? { timeoutMs: group.timeoutSec * 1000 } : {}),
+          ...(isUsableTimeout(group.timeoutSec) ? { timeoutMs: group.timeoutSec * 1000 } : {}),
           // WS-23: the host's per-matcher opt-in, verbatim (query.ts sends it only when true).
           ...(group.failClosed === true ? { failClosed: true } : {}),
         });
@@ -85,9 +105,18 @@ export interface RejectedHookBlock {
   reason: string;
 }
 
+/** Something about a hook that DOES run, but not as the file asked. Reported beside the rejections, never as one. */
+export interface HookBlockNote {
+  source: ResolvedSettingSource;
+  path?: string;
+  event: string;
+  note: string;
+}
+
 export interface HookEntriesFromSettings {
   entries: SourcedHookEntry[];
   rejected: RejectedHookBlock[];
+  notes: HookBlockNote[];
 }
 
 /** One settings tier's contribution, as `resolveSettingsDetailed` reports it (`perSource`) or as the pinned `ResolvedSettings.sources` does. */
@@ -123,7 +152,8 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 export function buildHookEntriesFromSettings(perSource: readonly SettingsHookSourceInput[] | undefined): HookEntriesFromSettings {
   const entries: SourcedHookEntry[] = [];
   const rejected: RejectedHookBlock[] = [];
-  if (!perSource) return { entries, rejected };
+  const notes: HookBlockNote[] = [];
+  if (!perSource) return { entries, rejected, notes };
 
   for (const tier of perSource) {
     const settings = tier.settings ?? tier.values;
@@ -155,6 +185,12 @@ export function buildHookEntriesFromSettings(perSource: readonly SettingsHookSou
           return;
         }
         const matcher = typeof group["matcher"] === "string" ? group["matcher"] : undefined;
+        // A matcher that is not text selects nothing in particular, so the group's hooks run for every
+        // call of the event, as with no matcher; said here, because the file asked for something narrower.
+        if (group["matcher"] !== undefined && matcher === undefined) {
+          const got = Array.isArray(group["matcher"]) ? "a list" : group["matcher"] === null ? "null" : typeof group["matcher"] === "object" ? "an object" : `a ${typeof group["matcher"]}`;
+          notes.push({ ...where, event, note: `the "matcher" of ${event} matcher group ${groupIndex} is ${got}; it must be text (for several tools, one pattern such as "Edit|Write"), so the group's hooks run for every ${event} call` });
+        }
         groupHooks.forEach((handler, hookIndex) => {
           if (!isPlainObject(handler)) {
             rejected.push({ ...where, event, reason: `hook ${groupIndex}:${hookIndex} is not an object` });
@@ -183,6 +219,9 @@ export function buildHookEntriesFromSettings(perSource: readonly SettingsHookSou
           // milliseconds on the entry -- converted exactly once, here, matching hooks/runner.ts's
           // own requirement that the conversion never happen twice.
           const timeout = handler["timeout"];
+          // A timeout that cannot be kept (not a number, zero or below, or past what a timer can hold) is
+          // reported and the hook runs with the default one: the hook is kept, the value is what is refused.
+          if (timeout !== undefined && !isUsableTimeout(timeout)) notes.push({ ...where, event, note: unusableTimeoutNote(`${event} hook ${groupIndex}:${hookIndex}`, timeout) });
           // WS-23: a Winter extension to claude's handler shape, beside `timeout` (where the other
           // per-hook knob lives). Only a literal `true` opts in -- a truthy string is not a decision
           // anyone made. A matcher GROUP may carry it too, for every handler in the group, mirroring
@@ -211,7 +250,7 @@ export function buildHookEntriesFromSettings(perSource: readonly SettingsHookSou
             event: event as HookEvent,
             ...(matcher !== undefined ? { matcher } : {}),
             source,
-            ...(typeof timeout === "number" && Number.isFinite(timeout) ? { timeoutMs: timeout * 1000 } : {}),
+            ...(isUsableTimeout(timeout) ? { timeoutMs: timeout * 1000 } : {}),
             command: handler["command"],
             ...(failClosed ? { failClosed: true } : {}),
             ...(isAsync ? { async: true } : {}),
@@ -220,5 +259,5 @@ export function buildHookEntriesFromSettings(perSource: readonly SettingsHookSou
       });
     }
   }
-  return { entries, rejected };
+  return { entries, rejected, notes };
 }

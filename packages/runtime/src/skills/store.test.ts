@@ -41,9 +41,44 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     expect(parsed).toEqual({ name: "fallback", description: "reviews code", body: "Do the review." });
   });
 
+  test("a description written as a block, or carried over indented lines, is read whole", () => {
+    expect(parseSkillFile("---\ndescription: |\n  Reviews a change.\n  Use it before merging.\nauthor: ada\n---\nbody", "d")).toMatchObject({ description: "Reviews a change.\nUse it before merging.", author: "ada" });
+    expect(parseSkillFile("---\ndescription: >-\n  Reviews a change\n  before merging.\n---\nbody", "d")?.description).toBe("Reviews a change before merging.");
+    expect(parseSkillFile("---\ndescription: Reviews a change\n  before merging.\n---\nbody", "d")?.description).toBe("Reviews a change before merging.");
+  });
+
+  test("an indented key is not part of a filled description", () => {
+    expect(parseSkillFile("---\ndescription: Review notes\n  before sharing\n  author: editor\n---\nbody", "d"))
+      .toMatchObject({ description: "Review notes before sharing", author: "editor" });
+  });
+
+  test("a description nested under another key is not the skill's description", () => {
+    expect(parseSkillFile("---\ndescription: reviews code\nmetadata:\n  description: something else\n---\nbody", "d")?.description).toBe("reviews code");
+  });
+
+  test("an author or description nested under another key is read when the file has none at the top", () => {
+    expect(parseSkillFile("---\ndescription: reviews code\nmetadata:\n  author: ada\n  version: \"1.0\"\n---\nbody", "d")).toMatchObject({ description: "reviews code", author: "ada" });
+    expect(parseSkillFile("---\nmetadata:\n  author: nested\nauthor: top\ndescription: d\n---\nbody", "d")?.author).toBe("top");
+    expect(parseSkillFile("---\nauthor: top\nmetadata:\n  author: nested\n---\nbody", "d")?.author).toBe("top");
+    expect(parseSkillFile("---\nauthor:\ndescription: d\nmetadata:\n  author: nested\n---\nbody", "d")?.author).toBe("nested");
+    expect(parseSkillFile("---\nmetadata:\n  example:\n    author: ada\n    description: reviews code\n---\nbody", "d")).toMatchObject({ description: "reviews code", author: "ada" });
+    expect(parseSkillFile("---\nname: n\n  description: reviews code\n---\nbody", "d")?.description).toBe("reviews code");
+  });
+
+  test("a line of a block description that looks like a key is text", () => {
+    const parsed = parseSkillFile("---\ndescription: |\n  Fills in these fields:\n  author: the person who wrote it\n---\nbody", "d");
+    expect(parsed?.description).toBe("Fills in these fields:\nauthor: the person who wrote it");
+    expect(parsed).not.toHaveProperty("author");
+  });
+
   test("identity is the directory name whether or not a `name:` is declared; a missing `description` is `\"\"`, kept (WS-21 §6.3 items 9-10)", () => {
     expect(parseSkillFile("---\ndescription: d\n---\nbody", "from-dir")?.name).toBe("from-dir");
     expect(parseSkillFile("---\nname: n\n---\nbody", "from-dir")).toEqual({ name: "from-dir", description: "", body: "body" });
+  });
+
+  test("a SKILL.md saved with a byte-order mark is a skill like any other", () => {
+    const parsed = parseSkillFile("\uFEFF---\ndescription: saved by an editor that adds a mark\n---\n\nDo the work.", "marked");
+    expect(parsed).toEqual({ name: "marked", description: "saved by an editor that adds a mark", body: "Do the work." });
   });
 
   test("no leading fence, and an unterminated fence, are both `null` -- never a nameless index entry", () => {
@@ -65,11 +100,25 @@ describe("frontmatter (ported from Norma skills.ts, WS-11 §2.5)", () => {
     expect(parseSkillFile("---\nname: n\ndescription: d\n---\nb", "d")).not.toHaveProperty("author");
   });
 
+  test("a skill file that starts with a byte-order mark is parsed like one without", () => {
+    expect(parseSkillFile("\uFEFF---\ndescription: tidies notes\n---\n\nTidy the notes.", "tidy")).toEqual({ name: "tidy", description: "tidies notes", body: "Tidy the notes." });
+  });
+
+  test("a skill saved with CRLF line endings keeps its description and author", () => {
+    const parsed = parseSkillFile("---\r\ndescription: tidies notes\r\nauthor: winter\r\n---\r\n\r\nTidy the notes.\r\n", "tidy");
+    expect(parsed).toEqual({ name: "tidy", description: "tidies notes", body: "Tidy the notes.\r\n", author: "winter" });
+  });
+
   test("the slug jail rejects traversal, nesting, uppercase, underscores, over-length and empty", () => {
     expect(skillNameError("ok-name-9")).toBeNull();
     for (const bad of ["../x", "a/b", "A_B", "a_b", "", ".hidden", "a".repeat(65), "has space"]) {
       expect(skillNameError(bad)).not.toBeNull();
     }
+  });
+
+  test("a refused skill or plugin name is reported with the rule it has to follow", () => {
+    expect(skillNameError("My_Skill")).toBe('invalid skill name "My_Skill": a skill name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit');
+    expect(pluginNameError("MyPlugin")).toBe('invalid plugin name "MyPlugin": a plugin name is 1-64 lowercase letters, digits and hyphens, starting with a letter or digit, with one leading dot allowed');
   });
 
   test("the plugin-name jail additionally admits the canonical leading-dot project plugin name", () => {

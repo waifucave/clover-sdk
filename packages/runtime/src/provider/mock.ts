@@ -46,7 +46,10 @@ export function resetRecordedProviderSystems(): void {
 const WALL_CLOCK_DURATION_VALUE = /(totalDurationMs\\?"\s*:\s*)\d+/g;
 function contentChars(content: ProviderMessage["content"]): number {
   const text = typeof content === "string" ? content : JSON.stringify(content);
-  return text.replace(WALL_CLOCK_DURATION_VALUE, "$10").length;
+  // A resumed agent also reports elapsed time in the notification's usage
+  // block. Count it at a fixed width in text and JSON-encoded text blocks.
+  return text.replace(WALL_CLOCK_DURATION_VALUE, "$10")
+    .replace(/(<\/tool_uses>(?:\n|\\n))<took>[\d. hmins-]+<\/took>/g, "$1<took>0 s</took>").length;
 }
 function syntheticUsage(input: ProviderRequest, turn: ProviderTurn): ProviderUsage {
   const messageChars = input.messages.reduce((n, m) => n + contentChars(m.content), 0);

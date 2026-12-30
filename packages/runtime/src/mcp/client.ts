@@ -34,6 +34,8 @@
 // LOCALLY (a request timeout, a closed connection, a failed era negotiation, a non-OK HTTP answer) is
 // now an `SdkError` whose `code` is a STRING `SdkErrorCode` -- the HTTP status moved off `.code` onto
 // `SdkHttpError.status`. `classifyConnectError` below is where that move is absorbed.
+import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { Client, InsufficientScopeError, ProtocolError, ProtocolErrorCode, SdkError, SdkErrorCode, SdkHttpError, SseError, UnauthorizedError, UnsupportedProtocolVersionError, type AuthProvider, type Transport, type VersionNegotiationMode } from "@modelcontextprotocol/client";
 import type { McpServerConfigForProcessTransport, McpVersionNegotiation } from "@waifucave/clover-agent-sdk";
 import { buildStdioTransport, WinterStdioTransport } from "./transports/stdio.ts";
@@ -65,7 +67,7 @@ import { McpAuthRefreshUnavailableError, McpNeedsAuthError, type McpSessionAuthP
 // RIGHT NOW (the authorization server or the network did not answer) -- a retryable failure, deliberately
 // not `needs_auth`, which would send the user to sign in again for an outage. A sign-in that is actually
 // gone (no refresh token, `invalid_grant`) is `needs_auth`.
-export type McpConnectErrorCode = "timeout" | "spawn_failed" | "handshake_failed" | "version_mismatch" | "transport_closed" | "needs_auth" | "auth_refresh_failed" | "unknown";
+export type McpConnectErrorCode = "timeout" | "spawn_failed" | "handshake_failed" | "version_mismatch" | "transport_closed" | "needs_auth" | "auth_refresh_failed" | "invalid_config" | "unknown";
 
 export class McpConnectError extends Error {
   readonly code: McpConnectErrorCode;
@@ -130,6 +132,8 @@ export interface McpResourceContent {
 
 export interface McpToolCallResult {
   content: unknown[];
+  /** The result's `structuredContent`, when the server sent one (a tool with an output schema may answer with it alone). */
+  structuredContent?: unknown;
   isError?: boolean;
 }
 
@@ -154,7 +158,17 @@ export interface ConnectedMcpClient {
    * request (`notifications/cancelled`) and any elicitation the call raised (see `callScope` below).
    */
   callTool(toolName: string, args: Record<string, unknown>, opts?: { timeoutMs?: number; signal?: AbortSignal; meta?: Record<string, unknown> }): Promise<McpToolCallResult>;
+  /**
+   * Why this connection is over, when it ended WITHOUT `close()` being called here (a stdio server whose
+   * process exited, with the last of its stderr); `undefined` while it is open and after an own `close()`.
+   * Optional on the type so a hand-built fake need not have one.
+   */
+  endedBecause?(): string | undefined;
+  /** Whether the server gave this connection a session id (Streamable HTTP's `Mcp-Session-Id`). Optional on the type, like `endedBecause`. */
+  readonly hasSession?: boolean;
   close(): Promise<void>;
+  /** `close()`, once the tool calls in flight on this connection have settled. Optional on the type, like `endedBecause`. */
+  closeWhenIdle?(): Promise<void>;
 }
 
 /**
@@ -202,6 +216,12 @@ export interface ConnectMcpServerOptions {
    * notifications would have nothing to update.
    */
   onToolListChanged?: () => void;
+  /**
+   * Called once when the established connection ends without `close()` having been called on it: the server
+   * went away (a stdio server's process exited). `reason` is the sentence `endedBecause()` then returns.
+   * Never called for a connect attempt that fails -- that is the rejection of `connectMcpServer` itself.
+   */
+  onConnectionEnded?: (reason: string) => void;
   /**
    * WS-25 (MCP OAuth): the session's read-only bearer provider for THIS server (`http`/`sse` only;
    * mcp-auth/session-provider.ts). Its `preflight()` runs before the transport exists -- a stored sign-in
@@ -450,9 +470,65 @@ async function listAllPagesManually<T>(fetchPage: (cursor: string | undefined) =
   throw new Error(`mcp client: ${what} did not finish within ${MANUAL_LIST_MAX_PAGES} pages (the server's pagination never converged)`);
 }
 
+// --- The shape of a server's config --------------------------------------------------------------
+
+/** What a wrongly shaped config value is, for a failure's reason. */
+function describeShape(value: unknown): string {
+  return Array.isArray(value) ? "a list" : typeof value === "object" ? "an object" : typeof value === "string" ? "text" : `a ${typeof value}`;
+}
+
+/**
+ * Show only the scheme and host of an unsupported URL. Paths can carry credentials too.
+ * For a value with no host, report just its length.
+ */
+function httpUrlProblem(url: string): string | undefined {
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = undefined;
+  }
+  if (parsed?.protocol === "http:" || parsed?.protocol === "https:") return undefined;
+  if (parsed === undefined || parsed.host === "") return `got ${url.length} characters that are not a URL with a host`;
+  const shown = `${parsed.protocol}//${parsed.host}`;
+  return `got ${JSON.stringify(shown.length > 200 ? `${shown.slice(0, 200)}...` : shown)}`;
+}
+
+/** Why a server of this config can never be started or reached, naming the field; `undefined` when a connection may be tried. */
+export function unusableConfigReason(config: McpServerConfigForProcessTransport): string | undefined {
+  if (config.type === "sdk") return undefined;
+  if (config.type === "http" || config.type === "sse") {
+    const problem = httpUrlProblem(config.url);
+    return problem === undefined ? undefined : `${config.type} MCP server config 'url' must be an http:// or https:// address; ${problem}`;
+  }
+  if (config.command.trim() === "") return "stdio MCP server config has an empty 'command'";
+  const args: unknown = config.args;
+  if (args === undefined || args === null || typeof args === "string" || Array.isArray(args)) return undefined;
+  return `stdio MCP server config 'args' must be a list, one entry per argument; got ${describeShape(args)}`;
+}
+
+/**
+ * What to say beside the failure of a server whose config has a field of a shape that is not the documented
+ * one but does not by itself keep the server from starting: such a server is started as it is written.
+ */
+function configShapeNote(config: McpServerConfigForProcessTransport): string {
+  if (config.type === "sdk") return "";
+  const isMapOrEmpty = (value: unknown): boolean => !value || (Array.isArray(value) ? value.length === 0 : typeof value === "object");
+  if (config.type === "http" || config.type === "sse") {
+    return isMapOrEmpty(config.headers) ? "" : `\nThe config's 'headers' must be an object of header name to value; got ${describeShape(config.headers)}.`;
+  }
+  const args: unknown = config.args;
+  const notes: string[] = [];
+  if (typeof args === "string" && args !== "") notes.push("\nThe config's 'args' must be a list, one entry per argument; got text, each character of which was passed as an argument.");
+  if (!isMapOrEmpty(config.env)) notes.push(`\nThe config's 'env' must be an object of variable name to value; got ${describeShape(config.env)}.`);
+  return notes.join("");
+}
+
 // --- The connector -----------------------------------------------------------------------------
 
 export async function connectMcpServer(opts: ConnectMcpServerOptions): Promise<ConnectedMcpClient> {
+  const unusable = unusableConfigReason(opts.config);
+  if (unusable !== undefined) throw new McpConnectError("invalid_config", unusable);
   const mode = resolveVersionNegotiation(opts.config);
   if (mode !== "auto") return connectOnce(opts, mode, opts.connectTimeoutMs);
   const started = Date.now();
@@ -563,10 +639,32 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     await raceConnect(client, transport, connectTimeoutMs);
     const protocolVersion = client.getNegotiatedProtocolVersion();
     const instructions = client.getInstructions();
+    const hasSession = typeof transport.sessionId === "string" && transport.sessionId !== "";
 
     let closed = false;
+    // The server went away under an established connection. Recorded for the calls that find it gone, and
+    // told to the owner once, so a dead server is not left looking connected.
+    let endedBecause: string | undefined;
+    const liveTransport = transport;
+    client.onclose = () => {
+      if (closed || endedBecause !== undefined) return;
+      const stderrTail = liveTransport instanceof WinterStdioTransport ? liveTransport.stderrTail.trim() : "";
+      endedBecause = liveTransport instanceof WinterStdioTransport ? `the server's process exited${stderrTail !== "" ? `; the last it wrote to stderr:\n${stderrTail}` : ""}` : "the server closed the connection";
+      try {
+        opts.onConnectionEnded?.(endedBecause);
+      } catch (err) {
+        console.error(`winter: mcp client: server "${name}" connection-ended handler threw`, err);
+      }
+    };
+    const close = async (): Promise<void> => {
+      if (closed) return; // idempotent -- a lifecycle reconnect/disconnect path may call this more than once
+      closed = true;
+      await client.close();
+    };
     return {
       serverName: name,
+      endedBecause: () => endedBecause,
+      hasSession,
       ...(protocolVersion !== undefined ? { protocolVersion } : {}),
       ...(typeof instructions === "string" && instructions.trim() !== "" ? { instructions } : {}),
       // A REAL, LIVE re-query every call -- NOT a snapshot frozen at connect time. This is
@@ -647,13 +745,14 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
         }
         return {
           content: (result as { content?: unknown[] }).content ?? [],
+          ...((result as { structuredContent?: unknown }).structuredContent !== undefined ? { structuredContent: (result as { structuredContent?: unknown }).structuredContent } : {}),
           ...((result as { isError?: boolean }).isError === true ? { isError: true as const } : {}),
         };
       },
-      async close(): Promise<void> {
-        if (closed) return; // idempotent -- a lifecycle reconnect/disconnect path may call this more than once
-        closed = true;
-        await client.close();
+      close,
+      async closeWhenIdle(): Promise<void> {
+        while (callsInFlight.size > 0) await Promise.allSettled([...callsInFlight]);
+        await close();
       },
     };
   } catch (err) {
@@ -671,6 +770,7 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     const scopeChallenge = insufficientScopeOf(err);
     if (scopeChallenge !== undefined && opts.auth !== undefined) await opts.auth.reportInsufficientScope(scopeChallenge.requiredScope).catch(() => {});
     const stderrTail = transport instanceof WinterStdioTransport ? (transport as WinterStdioTransport).stderrTail.trim() : "";
+    const stdoutNoise = transport instanceof WinterStdioTransport ? (transport as WinterStdioTransport).stdoutNoise : undefined;
     // WS-24: observed on the transport, for `classifyConnectError` -- see `ConnectAttemptFacts`. Read
     // off the stdio transport's own "the server exited by itself" flag, which neither the v2 client's
     // teardown of a failed negotiation nor the close() below can set (both close it FROM this side).
@@ -681,13 +781,37 @@ async function connectOnce(opts: ConnectMcpServerOptions, mode: McpVersionNegoti
     } catch {
       /* transport may never have started, or may already be closed -- either is fine here */
     }
-    const classified = classifyConnectError(err, facts);
-    if (stderrTail === "" || classified.message.includes(stderrTail)) throw classified;
+    const failure = classifyConnectError(err, facts);
+    // A stdio server that could not be started: the system's own words name the command either way, so
+    // the two usual reasons that are not "no such program" are said beside them.
+    const hint = failure.code === "spawn_failed" && transport instanceof WinterStdioTransport ? spawnFailureHint(config as { command: string; args?: readonly string[] }, opts.cwd) : "";
+    const shapeNote = configShapeNote(config);
+    const classified = hint === "" && shapeNote === "" ? failure : new McpConnectError(failure.code, `${failure.message}${hint}${shapeNote}`, failure.httpStatus);
+    // A stdio server that printed something other than the protocol on stdout (its log lines, a banner):
+    // the usual reason such a server never answers, so the failure names it.
+    const noise = stdoutNoise === undefined ? "" : `\n--- the server wrote ${stdoutNoise.lines} line${stdoutNoise.lines === 1 ? "" : "s"} to stdout that ${stdoutNoise.lines === 1 ? "is not an MCP message" : "are not MCP messages"} (a stdio server must write only protocol messages to stdout, and its logs to stderr); the first: ---\n${stdoutNoise.first}`;
+    const tail = stderrTail === "" || classified.message.includes(stderrTail) ? "" : `\n--- server stderr (last ${stderrTail.length} chars) ---\n${stderrTail}`;
+    if (noise === "" && tail === "") throw classified;
     // A NEW error of the same code, never a mutated one: McpConnectError.message is read back by
     // lifecycle.ts into the slot's own `error` field, and rewriting a thrown object in place is the
     // kind of aliasing that surprises a second reader of the same reference.
-    throw new McpConnectError(classified.code, `${classified.message}\n--- server stderr (last ${stderrTail.length} chars) ---\n${stderrTail}`, classified.httpStatus);
+    throw new McpConnectError(classified.code, `${classified.message}${noise}${tail}`, classified.httpStatus);
   }
+}
+
+function spawnFailureHint(config: { command: string; args?: readonly string[] }, cwd: string | undefined): string {
+  if (cwd !== undefined && !existsSync(cwd)) return `\nThe folder the server is started in does not exist: ${cwd}`;
+  const command = config.command.trim();
+  if (!/\s/.test(command) || (config.args ?? []).length > 0) return "";
+  // A space may stand before an argument or inside the program's own path. It is an argument's when what
+  // comes before it is a program; it is the path's when the words before it, or the folder, say so.
+  const first = command.split(/\s/, 1)[0]!;
+  const isPath = (text: string): boolean => /[\\/]/.test(text);
+  const inFolder = (path: string): string => resolve(cwd ?? "", path);
+  if (!(isPath(first) ? existsSync(inFolder(first)) : Bun.which(first) !== null) && isPath(command) && (isPath(first) || existsSync(dirname(inFolder(command))))) {
+    return existsSync(inFolder(command)) ? "" : `\nNo program was found at ${command}`;
+  }
+  return `\nThe whole "command" is taken as the program's name; put the program in "command" and its arguments in "args".`;
 }
 
 function boundedPreflight(auth: McpSessionAuthProvider, timeoutMs: number): Promise<void> {
@@ -724,4 +848,23 @@ export function classifyMcpAuthFailure(err: unknown): "needs_auth" | "insufficie
     if (e instanceof SdkHttpError && e.status === 401) return "needs_auth";
   }
   return undefined;
+}
+
+/**
+ * Whether an error from a LIVE connection's request says the server no longer knows its session: Streamable
+ * HTTP answers a request that carries an unknown or expired `Mcp-Session-Id` with 404, and the client is to
+ * start a new session. Such a request was refused before anything ran. A connection that was given no session
+ * id has none to lose: a 404 on it is that request's own error.
+ */
+export function isMcpSessionGone(err: unknown, connection: Pick<ConnectedMcpClient, "hasSession">): boolean {
+  if (connection.hasSession !== true) return false;
+  for (let e: unknown = err, depth = 0; e !== undefined && e !== null && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    if (e instanceof SdkHttpError && e.status === 404) return true;
+  }
+  return false;
+}
+
+/** Whether an error from a LIVE connection's request is the client giving up on an answer that did not come in time. */
+export function isMcpRequestTimeout(err: unknown): boolean {
+  return err instanceof SdkError && err.code === SdkErrorCode.RequestTimeout;
 }

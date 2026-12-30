@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
 import "./read.ts";
 import { getRegisteredTool, type ToolExecutionContext, type ToolResultPayload } from "../registry.ts";
 import { createSessionReadState } from "../read-state.ts";
@@ -606,5 +607,75 @@ describe("Read (Phase 3, Lane A, Task 4)", () => {
       expect(() => tool!.extractPaths!(null)).not.toThrow();
       expect(tool!.extractPaths!({})).toEqual({ reads: [], writes: [] });
     });
+  });
+});
+
+describe("Read -- a path that is not a regular file", () => {
+  // A writer waits on the pipe, so a Read that opens it gets its line back at once instead of waiting forever.
+  test.skipIf(process.platform === "win32")("a named pipe is refused without being opened", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-pipe-"));
+    const pipe = join(dir, "events.pipe");
+    expect(spawnSync("mkfifo", [pipe]).status).toBe(0);
+    const writer = spawn("sh", ["-c", 'echo "from the pipe" > "$1"', "sh", pipe], { stdio: "ignore" });
+    try {
+      const result = await runRead({ file_path: pipe }, makeCtx(dir));
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe(`Error: ${pipe} is a named pipe, not a regular file. Read opens regular files only; use a shell command for this one.`);
+    } finally {
+      writer.kill("SIGKILL");
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("an empty file, and an empty line asked for alone, say that they are empty", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-empty-"));
+    try {
+      writeFileSync(join(dir, "empty.txt"), "");
+      writeFileSync(join(dir, "gap.txt"), "one\n\nthree");
+      expect(await runRead({ file_path: join(dir, "empty.txt") }, makeCtx(dir))).toEqual({ output: "[the file is empty]", structured: "" });
+      expect(await runRead({ file_path: join(dir, "gap.txt"), offset: 2, limit: 1 }, makeCtx(dir))).toEqual({ output: "[line 2 is empty]", structured: "" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test.skipIf(process.platform === "win32")("/dev/null reads as an empty file does", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-null-"));
+    try {
+      const empty = join(dir, "empty.txt");
+      writeFileSync(empty, "");
+      const expected = await runRead({ file_path: empty }, makeCtx(dir));
+      const result = await runRead({ file_path: "/dev/null" }, makeCtx(dir));
+      expect(result.isError).toBeUndefined();
+      expect(result.output).toBe(expected.output);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test.skipIf(process.platform === "win32")("a device is refused", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-dev-"));
+    try {
+      const result = await runRead({ file_path: "/dev/zero" }, makeCtx(dir));
+      expect(result.isError).toBe(true);
+      expect(result.output).toBe("Error: /dev/zero is a device, not a regular file. Read opens regular files only; use a shell command for this one.");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("Read -- an .ipynb file whose JSON is not a notebook", () => {
+  test.each(["null", '{"cells":[null,7]}', '{"cells":[{"cell_type":"code","source":"x","outputs":[null]}]}'])("%s is shown without an error", async (text) => {
+    const dir = mkdtempSync(join(tmpdir(), "winter-read-nb-"));
+    try {
+      const file = join(dir, "odd.ipynb");
+      writeFileSync(file, text);
+      const result = await runRead({ file_path: file }, makeCtx(dir));
+      expect(result.isError).toBeUndefined();
+      expect(result.output).toContain(text === "null" || text.includes("[null,7]") ? text : "[cell 1 -- code]\nx");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

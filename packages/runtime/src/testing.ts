@@ -219,7 +219,7 @@ export function inMemoryProcess(
   // already maps to CLIConnectionError("runtime exited before init") on the child leg.
   void (async () => {
     try {
-      const { config: effectiveConfig, store, initialMessages, approvalStore, autoStateStore, held } = await resolveEngineSession({
+      const { config: effectiveConfig, store, initialMessages, lostBackgroundWork, approvalStore, autoStateStore, held } = await resolveEngineSession({
         config,
         ...(heldInputEpoch !== undefined ? { heldInputs: true } : {}),
         resolveWinterHome: winterHomeOnce,
@@ -330,6 +330,7 @@ export function inMemoryProcess(
         ...(tools !== undefined ? { tools } : {}),
         ...(store !== undefined ? { store } : {}),
         ...(initialMessages.length > 0 ? { initialMessages } : {}),
+        ...(lostBackgroundWork !== undefined ? { lostBackgroundWork } : {}),
         // Task 11 (WS-07 §9): threaded exactly like `store`/`initialMessages` above.
         ...(approvalStore !== undefined ? { approvalStore } : {}),
         // Task 12 (WS-07 §10.5): same precedent, same resolved triple.

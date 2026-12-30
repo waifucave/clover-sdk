@@ -335,6 +335,28 @@ describe("a media address", () => {
     } finally { await done(e); }
   });
 
+  row("a direct link that would leave under 2 GB free is refused before a byte is fetched, its size known or not", { free: MIN_FREE_BYTES + 4000, table: { "https://v.example/clip.mp4": () => ok(mp4(true), "video/mp4") } }, async (e) => {
+    expect(stoppedText(await direct(e, "https://v.example/clip.mp4", 5300))).toBe("it needs 5.2 KB, and 2.0 GB to stay free; 2.0 GB free on the disk, so it wasn't downloaded");
+    e.ctx.freeBytes = async () => MIN_FREE_BYTES - 1;
+    expect(stoppedText(await direct(e, "https://v.example/clip.mp4"))).toBe("the disk has under 2.0 GB free, so it wasn't downloaded");
+    expect(e.calls).toEqual([]);
+    expect(e.files()).toEqual([]);
+  });
+
+  test("a direct link's download is stopped when the disk goes under 2 GB free, and what came is kept for the next call", async () => {
+    const MiB = 1024 * 1024, size = 200 * MiB;
+    let free = 100 * GiB;
+    let pulls = 0;
+    const fetch: CoreFetch = async () => new Response(new ReadableStream<Uint8Array>({ pull(c) { if (++pulls === 10) free = 1 * GiB; c.enqueue(new Uint8Array(MiB)); } }), { status: 206, headers: { "content-type": "video/mp4", "content-range": `bytes 0-${size - 1}/${size}` } });
+    const e = setup({ fetch });
+    e.ctx.freeBytes = async () => free;
+    try {
+      expect(stoppedText(await direct(e, "https://v.example/clip.mp4"))).toBe("the disk has under 2.0 GB free, so the download was stopped at 64.0 MB of 200.0 MB");
+      const [folder] = e.files();
+      expect(statSync(join(e.dir, folder!, "clip.mp4.part")).size).toBe(64 * MiB);
+    } finally { await done(e); }
+  });
+
   test("a server that ignores Range and has more than 2 GiB to send is refused plainly, naming the size", async () => {
     let downloads = 0;
     const fetch: CoreFetch = async (_url, _init, opts) => {
@@ -398,6 +420,17 @@ describe("a media address", () => {
       expect((await direct(e, "https://v.example/clip.mp4")).kind).toBe("saved");
       expect(e.jobs.waitMs).toBe(2 ** 31 - 1);
       expect(e.jobs.pollMs).toBe(new JobManager().pollMs);
+    } finally { await done(e); }
+  });
+
+  test("a job manager's waitMs of 0 answers at once with the progress; a negative or NaN one is the default", async () => {
+    const body = () => new ReadableStream<Uint8Array>({ pull(c) { c.enqueue(bytes(10)); return new Promise(() => {}); } });
+    const e = setup({ jobs: { waitMs: 0 }, table: { "https://v.example/slow.mp4": () => new Response(body(), { headers: { "content-type": "video/mp4" } }) } });
+    try {
+      expect(e.jobs.waitMs).toBe(0);
+      const r = await direct(e, "https://v.example/slow.mp4");
+      expect(r.kind === "progress" && r.text).toMatch(/^Download started/);
+      for (const waitMs of [-1, Number.NaN]) expect(new JobManager({ waitMs }).waitMs).toBe(new JobManager().waitMs);
     } finally { await done(e); }
   });
 

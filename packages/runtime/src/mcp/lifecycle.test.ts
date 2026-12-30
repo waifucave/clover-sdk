@@ -76,6 +76,13 @@ describe("resolveMcpServerSources: precedence, strictMcpConfig, trust gating, va
     expect(result.rejected).toEqual([]);
   });
 
+  test("an entry with a wrongly shaped field is resolved, so that it can be listed with what is wrong with it", () => {
+    const servers = { argsAsText: { command: "example-server", args: "--stdio" }, emptyCommand: { command: "" }, nullFields: { command: "example-server", args: null, env: null }, notAUrl: { type: "http", url: "example.invalid/mcp", headers: null } };
+    const result = resolveMcpServerSources([{ origin: "settings", servers }], { trustedWorkspace: true });
+    expect(result.resolved.map((r) => r.name)).toEqual(Object.keys(servers));
+    expect(result.rejected).toEqual([]);
+  });
+
   test("claudeai-proxy is rejected at runtime with a typed error, from any source", () => {
     const sources: McpServerSource[] = [{ origin: "explicit", servers: { proxy: { type: "claudeai-proxy", url: "https://x", id: "1" } } }];
     const result = resolveMcpServerSources(sources, { trustedWorkspace: true });
