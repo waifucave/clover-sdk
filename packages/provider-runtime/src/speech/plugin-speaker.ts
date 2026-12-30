@@ -5,8 +5,10 @@
 //
 // A text that is still being written is a `take`, as a recording still being spoken is for a listener: `speak({ take })` answers its stream at once, `say` adds
 // to it, and `heard` answers what of it had sounded, also after the stream was cancelled. Only bytes and plain data cross to a plugin, so it takes the three.
+//
+// `spent` answers what a take has cost so far, also after it was cut off. A text spoken whole is asked for by the `name` it was given.
 import { keyTrouble, whyNot, withHostKey, type SpeechHandlerContext } from "./plugin-words.ts";
-import { openSpeech, speechVoices, voiceModel, type Heard, type Speech, type Voice } from "./speak.ts";
+import { openSpeech, speechVoices, voiceModel, type Heard, type Speech, type SpeechSpent, type Voice } from "./speak.ts";
 import { SPEAK_WIRES } from "./speak-wire.ts";
 
 export interface SpeechSpeakerOptions {
@@ -20,16 +22,18 @@ export interface SpeechSpeakerOptions {
 
 /** The host's names for raw 16-bit samples: "pcm16-24k". */
 const RATE = /^pcm16-(\d+(?:\.\d+)?)k$/;
-/** How long a take that is over can still be asked what was heard of it. */
+/** How long a take that is over can still be asked what was heard of it, and what it cost. */
 const KEEP_MS = 60_000;
 const text = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
 
 export function speechSpeakerHandlers(o: SpeechSpeakerOptions): {
-  speak(args: { take?: unknown; text?: unknown; voice?: unknown; model?: unknown; format?: unknown; language?: unknown; speed?: unknown }, ctx: SpeechHandlerContext): Promise<ReadableStream<Uint8Array>>;
+  speak(args: { take?: unknown; name?: unknown; text?: unknown; voice?: unknown; model?: unknown; format?: unknown; language?: unknown; speed?: unknown }, ctx: SpeechHandlerContext): Promise<ReadableStream<Uint8Array>>;
   /** More of a take's text, cut anywhere; `flush`: what was given is a sentence, whatever comes next; `end`: nothing more comes. `on`: it is still being spoken. */
   say(args: { take?: unknown; text?: unknown; flush?: unknown; end?: unknown }): Promise<{ on: boolean }>;
   /** What a person has heard of a take after so many seconds of its sound; nothing for a take that is long over. */
   heard(args: { take?: unknown; seconds?: unknown }): Promise<Heard | undefined>;
+  /** What a take, or the whole text of a `name`, has cost so far. `costUsd` is absent while the provider has taken none of it; nothing for one that is long over. */
+  spent(args: { take?: unknown; name?: unknown }): Promise<(Omit<SpeechSpent, "costUsd"> & { costUsd?: number }) | undefined>;
   ready(args: unknown, ctx: SpeechHandlerContext): Promise<{ ready: boolean; why?: string }>;
   voices(args: { model?: unknown; language?: unknown; search?: unknown } | null | undefined, ctx: SpeechHandlerContext): Promise<{ voices: Voice[]; more: boolean } | { note: string }>;
 } {
@@ -46,11 +50,13 @@ export function speechSpeakerHandlers(o: SpeechSpeakerOptions): {
     return m;
   };
   const takes = new Map<string, { speech: Speech; on: boolean }>();
+  /** Texts spoken whole, by the names they were given. */
+  const wholes = new Map<string, Speech>();
   const doing = { name: o.name, aim: "To speak", what: "speak with this voice", it: "speak it" };
 
   return {
     async speak(args, ctx) {
-      const take = text(args.take), said = text(args.text), language = text(args.language), voice = text(args.voice);
+      const take = text(args.take), name = text(args.name), said = text(args.text), language = text(args.language), voice = text(args.voice);
       const format = args.format ?? "pcm16-24k", rate = Number(RATE.exec(String(format))?.[1]) * 1_000;
       if (said === undefined && take === undefined) throw new TypeError("a speaker is given a text");
       if (take !== undefined && takes.has(take)) throw new TypeError("this take is being spoken already");
@@ -92,6 +98,11 @@ export function speechSpeakerHandlers(o: SpeechSpeakerOptions): {
         return stream;
       }
       const all = speech.finish();
+      if (name !== undefined) {
+        wholes.set(name, speech);
+        // A name that was given again since is the newer text's.
+        speech.over.catch(() => undefined).finally(() => void (setTimeout(() => { if (wholes.get(name) === speech) wholes.delete(name); }, KEEP_MS) as { unref?(): void }).unref?.());
+      }
       all.then(() => { try { out.close(); } catch { /* it was cancelled */ } ready(); }, (err: unknown) => { if (started) try { out.error(why(err)); } catch { /* it was cancelled */ } });
       await Promise.race([begun, all.catch((err: unknown) => { throw why(err); })]);
       return stream;
@@ -110,6 +121,15 @@ export function speechSpeakerHandlers(o: SpeechSpeakerOptions): {
     async heard(args) {
       const seconds = typeof args.seconds === "number" && args.seconds > 0 ? args.seconds : 0;
       return takes.get(text(args.take) ?? "")?.speech.heard(seconds);
+    },
+
+    async spent(args) {
+      const take = text(args.take);
+      const s = (take !== undefined ? takes.get(take)?.speech : wholes.get(text(args.name) ?? ""))?.spent();
+      if (s === undefined) return undefined;
+      const { costUsd, ...rest } = s;
+      // Nothing was taken yet, or nothing at all: what the provider makes of that isn't known.
+      return s.characters === 0 ? rest : { ...rest, costUsd };
     },
 
     async ready(_, ctx) {

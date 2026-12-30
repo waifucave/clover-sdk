@@ -1450,7 +1450,10 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
       started = false;
     }
     if (started) socketFrames = socket.frames();
-    else socket.finish();
+    else {
+      socket.fellBack();
+      socket.finish();
+    }
   }
   // Retries already spent on this request before it went over HTTP.
   let spent = 0;
@@ -1463,6 +1466,7 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
         return;
       }
       failure = opened.failure;
+      socket!.fellBack();
       // Read to its end, so the finished response leaves its socket open.
       for await (const _frame of opened.frames);
     } catch (err) {

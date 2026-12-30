@@ -185,7 +185,7 @@ export function keyedSocketDoor(open: KeyedSocketOpen, sentinel: string | undefi
 class KeyedWebSocket implements ProviderWebSocketLike {
   binaryType = "arraybuffer";
   onopen: ((event?: unknown) => void) | null = null;
-  onerror: ((event?: { type?: string; status?: number }) => void) | null = null;
+  onerror: ((event?: { type?: string; status?: number; code?: string }) => void) | null = null;
   onclose: ((event?: { code: number; reason: string; time?: true }) => void) | null = null;
   private handler: ((event: { data: string }) => void) | null = null;
   private bytesHandler: ((bytes: Uint8Array) => void) | null = null;
@@ -203,11 +203,11 @@ class KeyedWebSocket implements ProviderWebSocketLike {
         socket = await start(this.opening.signal);
       } catch (err) {
         // A refusal, typed or not, in this process or across one: the same "did not open", with the refused
-        // handshake's HTTP status when the error carries one (a 401 or 403 is the token's, not the socket's).
+        // handshake's HTTP status and the error's code when it carries them (a lost network isn't a refusal).
         if (this.closed) return;
         this.closed = true;
-        const status = (err as { status?: unknown } | null)?.status;
-        this.onerror?.({ type: "error", ...(typeof status === "number" ? { status } : {}) });
+        const { status, code } = (err ?? {}) as { status?: unknown; code?: unknown };
+        this.onerror?.({ type: "error", ...(typeof status === "number" ? { status } : {}), ...(typeof code === "string" ? { code } : {}) });
         this.onclose?.({ code: 1006, reason: "" });
         return;
       }

@@ -13,7 +13,7 @@ import { createKeyedFetch } from "../../adapter-interface/keyed-fetch.ts";
 import { createKeyedSocket } from "../../adapter-interface/keyed-socket.ts";
 import { modelAdapterFromProviderAdapter } from "../../adapter-interface/keyed-bridge.ts";
 import { familyModelAdapter } from "../../adapter-interface/plugin-handlers.ts";
-import type { KeyedAuthEntry, KeyPlacement } from "../../adapter-interface/keyed-rules.ts";
+import { KeyedFetchError, type KeyedAuthEntry, type KeyPlacement } from "../../adapter-interface/keyed-rules.ts";
 import type { AdapterContext, ModelAdapter } from "../../adapter-interface/types.ts";
 import type { WsConnect } from "../../adapter-interface/ws-client.ts";
 import { foldProviderStream } from "../../stream-assembler.ts";
@@ -421,6 +421,16 @@ describe("a plugin's Responses turns through the socket door", () => {
     for (const conv of ["c1", "c2", "c3"]) await turn(adapter, codexContext(fake), [{ role: "user", content: "start" }], "gpt-5-codex", conv);
     expect(fake.handshakes.length).toBe(2);
     expect(fake.http()).toHaveLength(3);
+  });
+
+  test("through a plugin's socket too, a lost network keeps no other conversation off it", async () => {
+    const fake = startFake();
+    const ctx = codexContext(fake);
+    let tries = 0;
+    const flaky: AdapterContext = { ...ctx, socket: (url, init, options) => (++tries <= 2 ? Promise.reject(new KeyedFetchError("network", "the socket failed in transport")) : ctx.socket!(url, init, options)) };
+    const adapter = codexPlugin();
+    for (const conv of ["c1", "c2", "c3"]) await turn(adapter, flaky, [{ role: "user", content: "start" }], "gpt-5-codex", conv);
+    expect([tries, fake.handshakes.length, fake.http().length, fake.ws().length]).toEqual([3, 1, 2, 1]);
   });
 
   test("a plugin built with websocket enabled false (familyModelAdapter) runs every turn over HTTP although the door is there", async () => {

@@ -24,6 +24,11 @@ export interface SpeechConversationOptions {
   auth: string;
   /** The provider, as the person knows it ("Fish Audio"). */
   name: string;
+  /** The account's own address, for models whose row has `ownAddress`. */
+  baseUrl?: string;
+  /** The names the account gave its models, by the model's id; `transcriber`: the one that writes the person's words down. */
+  deployments?: Readonly<Record<string, string>>;
+  transcriber?: string;
 }
 
 export type ConversationEvent =
@@ -39,7 +44,7 @@ export type ConversationEvent =
   /** Something was refused, and the conversation goes on. */
   | { type: "trouble"; why: string }
   /** The last one. `said`: what went wrong, in one plain sentence. */
-  | { type: "end"; why: ConversationEnd["why"]; said?: string; seconds: number; costUsd: number; exact: boolean };
+  | { type: "end"; why: ConversationEnd["why"]; said?: string; seconds: number; /** Absent where the model has no price in dollars. */ costUsd?: number; exact: boolean };
 
 export interface ConversationTalkHandlers {
   /**
@@ -62,7 +67,7 @@ const SOUND = 1, EVENT = 0;
 const UNREAD_MS = 5_000;
 /** How much of its end a stream may hold that nobody has read yet. */
 const AHEAD = 4;
-/** A free request that asks for the key, by provider. */
+/** A free request that asks for the key, by provider. For another the address alone is asked: that says whether there is a key, and the first conversation whether it is good. */
 const CHECK: Readonly<Record<string, string>> = { "fish-audio": "/model?page_size=1", openai: "/v1/models", xai: "/api-key", google: "/v1beta/models?pageSize=1" };
 const text = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined);
 const base = (l: string): string => l.toLowerCase().split(/[-_]/)[0]!;
@@ -95,6 +100,7 @@ export function speechConversationHandlers(o: SpeechConversationOptions, more: {
   const models = o.models.map((id) => {
     const m = conversationModel(id);
     if (m === undefined || !m.built) throw new TypeError(`"${id}" isn't a conversation model that is spoken with here`);
+    if (m.endpoint === undefined && o.baseUrl === undefined) throw new TypeError(`${m.displayName} has an address of the account's own: ${m.ownAddress}`);
     return m;
   });
   if (new Set(models.map((m) => m.provider)).size !== 1) throw new TypeError("a plugin's conversation models are one provider's");
@@ -106,7 +112,7 @@ export function speechConversationHandlers(o: SpeechConversationOptions, more: {
   };
   const doing = { name: o.name, aim: "To talk", what: "hold a conversation", it: "hold the conversation" };
   const talks = new Map<string, Talk>();
-  const trouble = (ctx: SpeechHandlerContext): Promise<string | undefined> => keyTrouble(ctx, `${models[0]!.endpoint}${CHECK[models[0]!.provider]!}`, o.auth, o.name);
+  const trouble = (ctx: SpeechHandlerContext): Promise<string | undefined> => keyTrouble(ctx, `${(o.baseUrl ?? models[0]!.endpoint!).replace(/\/+$/, "")}${CHECK[models[0]!.provider] ?? "/"}`, o.auth, o.name);
   const find = (id: unknown): Talk | undefined => {
     const t = talks.get(text(id) ?? "");
     return t === undefined || t.over ? undefined : t;
@@ -175,7 +181,8 @@ export function speechConversationHandlers(o: SpeechConversationOptions, more: {
       let begun = false;
       try {
         t.talk = withHostSocket(ctx, o.auth, (apiKey) => openConversation({
-          model: model.id, apiKey, ...req,
+          model: model.id, apiKey, ...req, ...(o.baseUrl !== undefined ? { baseUrl: o.baseUrl } : {}), ...(o.deployments?.[model.id] !== undefined ? { deployment: o.deployments[model.id]! } : {}),
+          ...(o.transcriber !== undefined ? { transcriber: o.transcriber } : {}),
           onAudio: (b) => put(frame(SOUND, b)),
           onAsk: (a) => event({ type: "ask", ...a }),
           onStopSound: () => { t.waiting = t.waiting.filter((f) => f[0] !== SOUND); event({ type: "stop" }); },
@@ -189,7 +196,7 @@ export function speechConversationHandlers(o: SpeechConversationOptions, more: {
             const said = key !== undefined ? (key.startsWith("add ") ? `${doing.aim}, ${key}.` : `${key}.`) : e.error !== undefined ? whyNot(e.error, doing) : undefined;
             t.over = true;
             clearTimeout(t.unread);
-            event({ type: "end", why: e.why, ...(said !== undefined ? { said } : {}), seconds: e.seconds, costUsd: e.costUsd, exact: e.exact });
+            event({ type: "end", why: e.why, ...(said !== undefined ? { said } : {}), seconds: e.seconds, ...(e.costUsd !== undefined ? { costUsd: e.costUsd } : {}), exact: e.exact });
             // Its last word waits a while for a reader who is on his way back.
             if (t.out === undefined) t.unread = setTimeout(() => talks.delete(name), more.unreadMs ?? UNREAD_MS);
           })(),
