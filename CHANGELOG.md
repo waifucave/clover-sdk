@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.171
 
 - A session's temp folder, its commands' `TMPDIR`, has a short path: `<base>/<root>-<uid>/<8 digits>/<16 digits>`, under 50 characters on macOS and Linux. It was `<base>/<root>-<uid>/<root>-<uid>/<the project's path>/<session id>`, 110 characters for an ordinary folder, and a program that puts a Unix socket into `TMPDIR` failed there, since a socket's whole path may have 103 bytes on macOS and 107 on Linux. A folder of the older form stays where it is with its files; a resumed session's commands get the new one.
 - For a host: `sessionTempPath(options)` names that folder without making it. The two short names are the project's key and the session's id, so the same session's folder has the same last name under every project.
