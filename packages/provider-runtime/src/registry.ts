@@ -145,8 +145,9 @@ export interface UsageForCost {
   cacheWrite12hTokens?: number;
   /**
    * 0.0.56 (W5): what the PROVIDER says the request cost, in USD -- OpenRouter's `usage.cost` (the
-   * `usage` event's `reportedCostUsd`). Carried through to the result beside the estimate, never in
-   * place of it: the estimate is Winter's own list-price arithmetic, this is the bill.
+   * `usage` event's `reportedCostUsd`, `reported-cost.ts`). Carried through to the result beside the
+   * estimate, which stays Winter's own list-price arithmetic. The engine's ledger takes this amount
+   * in the estimate's place and says so (`costBasis`).
    */
   reportedCostUsd?: number;
 }

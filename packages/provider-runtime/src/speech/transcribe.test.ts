@@ -56,6 +56,11 @@ describe("a recording is written down", () => {
     expect(new DataView(s.file!.bytes.buffer).getUint32(24, true)).toBe(16_000);
   });
 
+  test("OpenRouter on a key of one's own: its fee alone isn't named as what it cost", async () => {
+    const p = provider({ text: "Hello there.", usage: { seconds: 1, cost: 0.0000001, is_byok: true } });
+    expect((await say("openrouter/openai/gpt-transcribe", p.url)).costUsd).not.toBe(0.0000001);
+  });
+
   test("OpenRouter: the same form with one language, and what this request cost as it says", async () => {
     const p = provider({ text: "Hello there.", usage: { seconds: 1, cost: 0.0000075 } });
     expect(await say("openrouter/openai/gpt-transcribe", p.url, { language: "en" })).toEqual({ text: "Hello there.", seconds: 1, costUsd: 0.0000075 });

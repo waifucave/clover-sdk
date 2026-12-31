@@ -64,9 +64,10 @@ const openai = (languageField: "languages[]" | "language", check: string): Speec
   ]),
   answer: (j) => {
     if (!text(j.text)) return undefined;
-    const usage = (j.usage ?? {}) as { seconds?: unknown; cost?: unknown };
+    // On a key of one's own OpenRouter's `cost` is its fee alone (`../reported-cost.ts`).
+    const usage = (j.usage ?? {}) as { seconds?: unknown; cost?: unknown; is_byok?: unknown };
     const code = (Array.isArray(j.languages) ? (j.languages[0] as { code?: unknown } | undefined)?.code : undefined) ?? j.language;
-    return { text: j.text, ...(text(code) ? { language: code } : {}), ...(num(usage.seconds) ? { seconds: usage.seconds } : {}), ...(num(usage.cost) ? { costUsd: usage.cost } : {}) };
+    return { text: j.text, ...(text(code) ? { language: code } : {}), ...(num(usage.seconds) ? { seconds: usage.seconds } : {}), ...(usage.is_byok !== true && num(usage.cost) ? { costUsd: usage.cost } : {}) };
   },
 });
 

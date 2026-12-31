@@ -158,7 +158,7 @@ describe("W7 fix: OpenRouter takes the effort as its unified `reasoning` object"
 describe("W5: OpenRouter's reported cost and cache writes", () => {
   const usageChunk = { choices: [], usage: { prompt_tokens: 1200, completion_tokens: 40, cost: 0.00123, prompt_tokens_details: { cached_tokens: 1000, cache_write_tokens: 150 } } };
   test("on the OpenRouter connection: reportedCostUsd, and the writes split out of the non-cached input", () => {
-    const usage = new ChatStreamMapper(false, { reportedCost: true }).map(JSON.stringify(usageChunk)).find((e) => e.type === "usage");
+    const usage = new ChatStreamMapper(false, { costFrom: "openrouter" }).map(JSON.stringify(usageChunk)).find((e) => e.type === "usage");
     expect(usage).toEqual({ type: "usage", inputTokens: 50, cacheReadTokens: 1000, cacheWriteTokens: 150, outputTokens: 40, reportedCostUsd: 0.00123 });
   });
   test("on any other connection a `cost` field is not read (no unit is promised)", () => {

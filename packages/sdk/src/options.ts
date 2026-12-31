@@ -969,10 +969,13 @@ export interface Options {
    * (`is_error: true`), which carries the cost that crossed it. The generation that crossed the
    * ceiling still delivers its own frames -- the cut is a request never sent, not an answer lost.
    *
-   * The descriptor's `pricing` evidence is the ONLY price source: a priced row makes every result
+   * What a provider says a generation cost counts as that generation's cost. Else the descriptor's
+   * `pricing` evidence is the ONLY price source: a priced row makes every result
    * frame carry `total_cost_usd` (accumulated over the whole run and repeated on each result) and a
    * `modelUsage` row keyed by the model string, with the catalog key as `canonicalModel` and
-   * `costBasis: "list"`; an UNPRICED row emits NO cost field at all and leaves this ceiling inert
+   * `costBasis`: "list" (the catalogue's prices), "reported" (the provider said it for every
+   * generation of the row) or "mixed", with the stated part as `reportedCostUSD`. An UNPRICED row
+   * whose provider says nothing emits NO cost field at all and leaves this ceiling inert
    * (disclosed). Winter deliberately does NOT do what the pin does here -- capture (K) shows the
    * pinned runtime reporting a non-zero cost for a model no price table contains -- and it does not
    * emit the main-loop-only `usage` block, which the pin's own JSDoc deprioritises (disclosed).

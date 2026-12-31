@@ -200,6 +200,35 @@ function pinScript(): RawChatFakeOptions {
   };
 }
 
+describe("the permission reviewer's calls are in the ledger", () => {
+  const catalogAt = (api: string): WinterCatalog =>
+    chatCatalog(
+      [chatProvider("prova", api)],
+      ["m1", "reviewer"].map((id) => chatModel({ key: `prova/${id}`, providerId: "prova", upstreamId: id, pricing: { inputPerMTokUsd: 2, outputPerMTokUsd: 10 } })),
+    );
+  const reviewing = config({ permissionMode: "auto", allowDangerouslySkipPermissions: false, autoClassifier: { model: "prova/reviewer" } });
+
+  test("on the reviewing model's own row, at its price, in `total_cost_usd`", async () => {
+    await withFake(pinScript(), async (fake) => {
+      const r = await drive({ fake, catalog: catalogAt(fake.url), config: reviewing, turns: ["one"] });
+      const rows = r.results[0]!.modelUsage as Record<string, Record<string, unknown>>;
+      expect(rows["prova/reviewer"]).toMatchObject({ inputTokens: 100, outputTokens: 10, costBasis: "list" });
+      expect(rows["prova/reviewer"]!.costUSD as number).toBeCloseTo(PER_GENERATION_USD, 10);
+      // Two generations of the session's model, one review.
+      expect(r.results[0]!.total_cost_usd as number).toBeCloseTo(3 * PER_GENERATION_USD, 10);
+    });
+  });
+
+  test("and against `maxBudgetUsd`: the request after a review that crossed it never goes out", async () => {
+    await withFake(pinScript(), async (fake) => {
+      // The session's first generation and the review: 0.0006, over a ceiling one generation stays under.
+      const r = await drive({ fake, catalog: catalogAt(fake.url), config: { ...reviewing, maxBudgetUsd: 0.0005 }, turns: ["one"] });
+      expect(r.results[0]!.subtype).toBe("error_max_budget_usd");
+      expect(fake.requests).toHaveLength(2);
+    });
+  });
+});
+
 describe("Ruling E-5 (R6-14): the first successful classification PINS the classifier", () => {
   test("through the REAL route against the fake: the identity is restamped with `classifierPin`, the audit stream gets the `fallback_state` record with the pinned model and the live policy version/hash, and it happens ONCE", async () => {
     await withFake(pinScript(), async (fake) => {

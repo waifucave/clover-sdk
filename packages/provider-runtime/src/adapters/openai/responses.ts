@@ -38,6 +38,7 @@ import { isDeepStrictEqual } from "node:util";
 import { parseSse } from "../../sse.ts";
 import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
 import { ProviderRequestError } from "../../http.ts";
+import { reportedCostUsd } from "../../reported-cost.ts";
 import { socketTurnFor, type ResponsesSocketTurn, type ResponsesWebSocketOptions } from "./responses-websocket.ts";
 import { FAST_RETRY_MAX_MS, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderError, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
@@ -811,6 +812,8 @@ export class ResponsesStreamMapper {
     private readonly completionEvent: string = "response.completed",
     private readonly readableState: "none" | "summary" | "full-exposed" = "none",
     private readonly tools: ResponsesStreamTools = {},
+    /** The connection, for what it says a response cost (`../../reported-cost.ts`). */
+    private readonly costFrom: string = "",
   ) {}
 
   /**
@@ -1265,12 +1268,14 @@ export class ResponsesStreamMapper {
       const reasoning = u.output_tokens_details !== null && typeof u.output_tokens_details === "object" ? (u.output_tokens_details as { reasoning_tokens?: unknown }).reasoning_tokens : undefined;
       // Review r1 finding 5: `input_tokens` is the TOTAL prompt and `cached_tokens` a subset of it;
       // the seam's convention (types.ts) is Anthropic's -- non-cached input, cache read disjoint.
+      const cost = reportedCostUsd(this.costFrom, u);
       events.push({
         type: "usage",
         // 0.0.154: and the tokens written to the cache, which the vendor bills at a rate of their own.
         ...promptUsageOf(typeof u.input_tokens === "number" ? u.input_tokens : 0, u.input_tokens_details),
         outputTokens: outputTokensOf(u.input_tokens, u.output_tokens, reasoning, u.total_tokens),
         ...(typeof reasoning === "number" ? { reasoningTokens: reasoning } : {}),
+        ...(cost !== undefined ? { reportedCostUsd: cost } : {}),
       });
     }
 
@@ -1392,7 +1397,7 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   const queue = plan.queue ?? new EventQueue();
   const policy = makeRetryPolicy(plan.options);
   const descriptor = plan.options.descriptors?.(plan.model, plan.ctx.connection.providerId);
-  const mapper = new ResponsesStreamMapper(responsesCompletionEvent(descriptor), descriptor?.reasoning?.readableState?.value ?? "none", plan.streamTools ?? {});
+  const mapper = new ResponsesStreamMapper(responsesCompletionEvent(descriptor), descriptor?.reasoning?.readableState?.value ?? "none", plan.streamTools ?? {}, plan.ctx.connection.providerId);
   let answer: AsyncIterable<string> | undefined;
   // WS-23 (reasoning-state, defect b): the body actually sent -- the plan's, or, after the endpoint
   // refused a replayed reasoning item's encrypted content, the same body without the replayed reasoning.

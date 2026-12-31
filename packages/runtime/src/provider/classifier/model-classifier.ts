@@ -24,7 +24,7 @@ import type { AutoClassifierConfig, CredentialRef } from "@waifucave/clover-agen
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ClassifierContext, ClassifierInterface, ClassifierRawResult } from "../../permissions/auto/engine.ts";
 import type { ActionEnvelope } from "../../permissions/auto/envelope.ts";
-import type { Provider, ProviderRequest, ProviderTurn } from "../../engine.ts";
+import type { Provider, ProviderRequest, ProviderTurn, ProviderUsage } from "../../engine.ts";
 import { buildClassifierPrompt, CLASSIFIER_SYSTEM_PROMPT, type ClassifierPromptResult } from "./prompt.ts";
 import { CLASSIFIER_TOOL_NAME, classifierVerdictToolSpec, noVerdict, parseClassifierVerdict, type ClassifierNoVerdictReason } from "./verdict-schema.ts";
 
@@ -82,7 +82,7 @@ export function createModelClassifier(opts: ModelClassifierOptions): ClassifierI
   const timeoutMs = opts.timeoutMs !== undefined && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : DEFAULT_CLASSIFIER_TIMEOUT_MS;
 
   return {
-    async classify(envelope: ActionEnvelope, context: ClassifierContext): Promise<ClassifierRawResult> {
+    async classify(envelope: ActionEnvelope, context: ClassifierContext, spent?: (usage: ProviderUsage) => void): Promise<ClassifierRawResult> {
       const prompt = buildClassifierPrompt(envelope, context, {
         ...(opts.maxContextChars !== undefined ? { maxContextChars: opts.maxContextChars } : {}),
         ...(opts.instructionsFile !== undefined ? { instructionsFile: opts.instructionsFile } : {}),
@@ -112,8 +112,8 @@ export function createModelClassifier(opts: ModelClassifierOptions): ClassifierI
         // sent, so a cooperative adapter also stops doing work.
         const generation = opts.provider.generate(request);
         // The losing side of the race is abandoned; without this its later rejection would surface as
-        // an unhandled promise rejection long after the verdict was returned.
-        generation.catch(() => {});
+        // an unhandled promise rejection long after the verdict was returned. An answer that comes, also too late to count, is billed: it is told.
+        generation.then((turn) => { if (turn.usage !== undefined) spent?.(turn.usage); }).catch(() => {});
         const timeout = new Promise<"timeout">((resolve) => {
           timer = setTimeout(() => resolve("timeout"), timeoutMs);
         });

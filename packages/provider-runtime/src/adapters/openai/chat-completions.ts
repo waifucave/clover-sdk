@@ -54,6 +54,7 @@ import { completeToolInput } from "../tool-input.ts";
 import { frameRefusalFor } from "../vendor-errors.ts";
 import { chatThinkingFields, chatThinkingNeedsNoEffort, withoutLevelOnSwitch } from "./thinking-switch.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
+import { gatewayCostUsd, reportedCostUsd } from "../../reported-cost.ts";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
@@ -996,10 +997,13 @@ export class ChatStreamMapper {
   private sawDeltaDetails = false;
   /** 2026-10-29: the turn's Mistral `ThinkChunk`s, joined from their streamed fragments. */
   private readonly thinkChunks = new ThinkChunkAccumulator();
+  /** The counts as last sent, and the cost Vercel stated beside the answer. */
+  private counted: Extract<ProviderEvent, { type: "usage" }> | undefined;
+  private gatewayCost: number | undefined;
 
   constructor(
     private readonly captureExposedReasoning: boolean,
-    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; captureEncryptedReasoning?: boolean; reportedCost?: boolean; frameRefusal?: ReturnType<typeof frameRefusalFor>; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
+    private readonly opts: { captureReasoningDetails?: boolean; captureToolCallExtraContent?: boolean; captureThinkChunks?: boolean; captureEncryptedReasoning?: boolean; costFrom?: string; frameRefusal?: ReturnType<typeof frameRefusalFor>; promptCacheOption?: TurnRequest["promptCacheOption"]; tools?: TurnRequest["tools"] } = {},
   ) {}
 
   /** One piece of exposed reasoning: accumulated for the replay, streamed to the host as it arrives. */
@@ -1055,6 +1059,16 @@ export class ChatStreamMapper {
       });
     }
 
+    // Vercel states its cost beside the answer's last piece, which may come before the counts or after them.
+    if (this.opts.costFrom === "vercel-ai-gateway") {
+      for (const choice of Array.isArray(payload.choices) ? payload.choices : []) {
+        const said = gatewayCostUsd(choice?.delta?.provider_metadata?.gateway);
+        if (said === undefined) continue;
+        this.gatewayCost = said;
+        if (this.counted !== undefined && payload.usage == null) events.push({ ...this.counted, reportedCostUsd: said });
+      }
+    }
+
     const usage = payload.usage;
     if (usage !== null && typeof usage === "object") {
       const u = usage as { prompt_tokens?: unknown; completion_tokens?: unknown; total_tokens?: unknown; prompt_tokens_details?: unknown; prompt_cache_hit_tokens?: unknown; cached_tokens?: unknown; completion_tokens_details?: unknown; cost?: unknown };
@@ -1080,17 +1094,15 @@ export class ChatStreamMapper {
         ...(hits !== undefined ? { cached: hits } : {}),
         ...(this.opts.promptCacheOption !== undefined ? { asked: this.opts.promptCacheOption } : {}),
       });
-      // 0.0.56 (W5): OpenRouter's own cost for the request -- "Cost in credits", and "OpenRouter uses a
-      // credit system where the base currency is US dollars" (https://openrouter.ai/docs/faq). Read only on
-      // the OpenRouter connection: another server's `cost` field promises no unit.
-      const cost = this.opts.reportedCost === true && typeof u.cost === "number" && Number.isFinite(u.cost) && u.cost >= 0 ? u.cost : undefined;
-      events.push({
+      // 0.0.56 (W5): the provider's own cost for the request, where its connection states one (`../../reported-cost.ts`).
+      const cost = reportedCostUsd(this.opts.costFrom ?? "", u) ?? this.gatewayCost;
+      events.push((this.counted = {
         type: "usage",
         ...prompt,
         outputTokens: outputTokensOf(u.prompt_tokens, u.completion_tokens, reasoning, u.total_tokens),
         ...(typeof reasoning === "number" ? { reasoningTokens: reasoning } : {}),
         ...(cost !== undefined ? { reportedCostUsd: cost } : {}),
-      });
+      }));
     }
 
     // The request asks for one answer. Alternatives have independent text and tool slot numbers.
@@ -1431,7 +1443,7 @@ export async function* chatTurn(
     return;
   }
   const frameRefusal = frameRefusalFor(ctx.connection.providerId);
-  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, captureEncryptedReasoning: captureEncrypted, ...(frameRefusal !== undefined ? { frameRefusal } : {}), reportedCost: ctx.connection.providerId === "openrouter", ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
+  const mapper = new ChatStreamMapper(captureExposed, { tools: req.tools, captureReasoningDetails: captureDetails, captureToolCallExtraContent: captureExtraContent, captureThinkChunks, captureEncryptedReasoning: captureEncrypted, ...(frameRefusal !== undefined ? { frameRefusal } : {}), costFrom: ctx.connection.providerId, ...(req.promptCacheOption !== undefined ? { promptCacheOption: req.promptCacheOption } : {}) });
   if (whole && response.headers.get("content-type")?.includes("application/json")) {
     try {
       const text = await response.text();

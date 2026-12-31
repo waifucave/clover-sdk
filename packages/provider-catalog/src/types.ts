@@ -198,7 +198,7 @@ export interface PricingRates {
   longContextTiers?: PricingTier[];
 }
 
-/** List prices, USD per million tokens. R6-H: the ONLY price source Winter has — an unpriced model reports `0` / `costBasis: "unknown"`, never an invented number. */
+/** List prices, USD per million tokens. R6-H: the ONLY price source Winter reckons from (what a provider says a request cost is its own, `usage.reportedCostUsd`) — an unpriced model reports `0` / `costBasis: "unknown"`, never an invented number. */
 export interface ModelPricing extends PricingRates {
   /**
    * A dated (promotional) price: the ISO-8601 instant at which these rates STOP applying (exclusive). What follows is in

@@ -426,11 +426,11 @@ export type ProviderEvent =
        */
       reasoningTokens?: number;
       /**
-       * 0.0.56 (W5): what the PROVIDER says this request cost, in USD -- OpenRouter's `usage.cost`
+       * 0.0.56 (W5): what the PROVIDER says this request cost, in USD (`reported-cost.ts` says from whom it is read), e.g. OpenRouter's `usage.cost`
        * ("Cost in credits", https://openrouter.ai/docs/use-cases/usage-accounting; "OpenRouter uses a
        * credit system where the base currency is US dollars", https://openrouter.ai/docs/faq). Absent
-       * for every provider that reports no cost. Carried beside `estimateCostUsd`'s list-price estimate,
-       * never in place of it.
+       * for every provider that reports no cost. `estimateCostUsd` carries it beside its list-price estimate;
+       * the engine's ledger takes it in the estimate's place (`costBasis` "reported").
        */
       reportedCostUsd?: number;
       /**
