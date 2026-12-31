@@ -121,7 +121,7 @@ export { resolveWinterHome } from "@waifucave/clover-agent-sdk";
 export { transcriptProjectKey } from "@waifucave/clover-agent-sdk";
 export { compatibilityKeys } from "@waifucave/clover-agent-sdk";
 export type { CompatibilityKeys } from "@waifucave/clover-agent-sdk";
-export { sessionTempDir, ensureTasksDir, WinterPathsError } from "./paths/temp.ts";
+export { sessionTempDir, sessionTempPath, ensureTasksDir, WinterPathsError } from "./paths/temp.ts";
 export type { SessionTempDirOptions, SessionTempDirPaths } from "./paths/temp.ts";
 // Controller Ruling P1-N: WINTER_PROJECT_DIR_NAME override for the PERSISTENT transcript-project
 // directory name only — never the temp cwd segment above. A store consumer calls this to compute
