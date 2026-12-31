@@ -3,11 +3,11 @@
 // runtime-private (Ruling P1-C: Bun-only/macOS-first temp-dir resolution is not part of the
 // published sdk's store/paths surface), so its coverage stays alongside it here, unchanged.
 import { test, expect, describe } from "bun:test";
-import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync, lstatSync, statSync, rmSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, lstatSync, statSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { basename, join, dirname, relative } from "node:path";
 
-import { sessionTempDir, ensureTasksDir, assertOwnedDir, resolveTempBase, WinterPathsError } from "./temp.ts";
+import { sessionTempDir, sessionTempPath, ensureTasksDir, assertOwnedDir, resolveTempBase, WinterPathsError } from "./temp.ts";
 
 // Every temp base in this file is a fresh mkdtemp under the OS temp dir — never ~/.winter,
 // ~/.norma, ~/.claude, or the real shared /tmp/winter-<uid> chain.
@@ -48,16 +48,58 @@ describe("sessionTempDir (D18)", () => {
     }
   });
 
-  test("the real uid appears exactly twice, adjacently, in the path chain — never a literal constant", () => {
+  test("the chain is <root>-<uid>, eight digits for the project and sixteen for the session, the uid never a literal constant", () => {
     const base = freshBase();
     try {
-      const uid = process.getuid!();
-      const marker = `winter-${uid}`;
-      const dirs = sessionTempDir({ tempProjectKey: "proj-b", backendUuid: "22222222-2222-4222-8222-222222222222", env: { WINTER_TMPDIR: base } });
+      const opts = { tempProjectKey: "proj-b", backendUuid: "22222222-2222-4222-8222-222222222222", env: { WINTER_TMPDIR: base } };
+      const dirs = sessionTempDir(opts);
+      const [shared, project, session, ...more] = relative(realpathSync(base), dirs.root).split("/");
+      expect(shared).toBe(`winter-${process.getuid!()}`);
+      expect(project).toMatch(/^[0-9a-f]{8}$/);
+      expect(session).toMatch(/^[0-9a-f]{16}$/);
+      expect(more).toEqual([]);
+      // The same session of the same project finds its folder again; another session, or another project, has its own.
+      expect(sessionTempDir(opts).root).toBe(dirs.root);
+      expect(dirname(sessionTempDir({ ...opts, backendUuid: "22222222-2222-4222-8222-222222222223" }).root)).toBe(dirname(dirs.root));
+      expect(sessionTempDir({ ...opts, backendUuid: "22222222-2222-4222-8222-222222222223" }).root).not.toBe(dirs.root);
+      expect(basename(sessionTempDir({ ...opts, tempProjectKey: "proj-c" }).root)).toBe(basename(dirs.root));
+      expect(sessionTempDir({ ...opts, tempProjectKey: "proj-c" }).root).not.toBe(dirs.root);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
 
-      expect(dirs.root.split(marker).length - 1).toBe(2);
-      expect(dirs.root).toContain(join(marker, marker));
-      expect(dirs.root).toBe(join(realpathSync(base), marker, marker, "proj-b", "22222222-2222-4222-8222-222222222222"));
+  test("on the default base it is at most 60 characters, however long the project's folder is; named without making anything", () => {
+    const at = sessionTempPath({ tempProjectKey: `-Users-somebody-${"a-long-folder-".repeat(12)}`, backendUuid: "99999999-9999-4999-8999-999999999999", env: {} });
+    expect(at.startsWith(join(realpathSync("/tmp"), `winter-${process.getuid!()}`))).toBe(true);
+    expect(at.length).toBeLessThanOrEqual(60);
+    expect(existsSync(at)).toBe(false);
+  });
+
+  test("sessionTempPath names the folder sessionTempDir makes, also under a base that isn't there yet", () => {
+    const base = freshBase();
+    try {
+      const opts = { tempProjectKey: "proj-n", backendUuid: "88888888-8888-4888-8888-888888888888", env: { WINTER_TMPDIR: base } };
+      const at = sessionTempPath(opts);
+      expect(existsSync(dirname(at))).toBe(false);
+      expect(sessionTempDir(opts).root).toBe(at);
+      expect(sessionTempPath({ ...opts, env: { WINTER_TMPDIR: "/nowhere/yet" } }).startsWith("/nowhere/yet/winter-")).toBe(true);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  test("a session that still has a folder of the older form gets the new one, and the old one stays with its files", () => {
+    const base = freshBase();
+    try {
+      const marker = `winter-${process.getuid!()}`, id = "12121212-1212-4212-8212-121212121212";
+      const old = join(realpathSync(base), marker, marker, "-Users-somebody-project", id);
+      mkdirSync(join(old, "scratchpad"), { recursive: true, mode: 0o700 });
+      writeFileSync(join(old, "scratchpad", "plan.txt"), "plan");
+      const dirs = sessionTempDir({ tempProjectKey: "-Users-somebody-project", backendUuid: id, env: { WINTER_TMPDIR: base } });
+      expect(dirs.root).not.toBe(old);
+      expect(statSync(dirs.scratchpad).isDirectory()).toBe(true);
+      expect(readFileSync(join(old, "scratchpad", "plan.txt"), "utf8")).toBe("plan");
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
@@ -87,8 +129,8 @@ describe("sessionTempDir (D18)", () => {
         backendUuid: "44444444-4444-4444-8444-444444444444",
         env: { WINTER_TMPDIR: base },
       });
-      const projectDir = dirname(established.root); // .../winter-<uid>/winter-<uid>/proj-d
-      const evilSessionPath = join(projectDir, "55555555-5555-4555-8555-555555555555");
+      const evilSessionPath = sessionTempPath({ tempProjectKey: "proj-d", backendUuid: "55555555-5555-4555-8555-555555555555", env: { WINTER_TMPDIR: base } });
+      expect(dirname(evilSessionPath)).toBe(dirname(established.root)); // beside it, where the next session's folder goes
       symlinkSync(decoyTarget, evilSessionPath);
 
       expect(() =>
@@ -108,8 +150,8 @@ describe("sessionTempDir (D18)", () => {
         backendUuid: "66666666-6666-4666-8666-666666666666",
         env: { WINTER_TMPDIR: base },
       });
-      const projectDir = dirname(established.root);
-      const collidingPath = join(projectDir, "77777777-7777-4777-8777-777777777777");
+      const collidingPath = sessionTempPath({ tempProjectKey: "proj-e", backendUuid: "77777777-7777-4777-8777-777777777777", env: { WINTER_TMPDIR: base } });
+      expect(dirname(collidingPath)).toBe(dirname(established.root));
       writeFileSync(collidingPath, "not a directory");
 
       expect(() =>

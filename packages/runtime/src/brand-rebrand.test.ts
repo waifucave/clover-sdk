@@ -27,7 +27,7 @@
 import { test, expect, describe, afterEach } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { resolveBrand, WINTER_BRAND, envName, mcpToolName, type BrandProfile, type RuntimeConfig } from "@waifucave/clover-agent-sdk";
 import { createMemoryCredentialStore } from "@waifucave/clover-provider-runtime";
 import { loadCatalog } from "@waifucave/clover-provider-catalog";
@@ -278,8 +278,8 @@ describe("P7a (D19): a host's own brand reaches every Winter-owned name", () => 
       env: { [envName(ACME, "TMPDIR")]: base, WINTER_TMPDIR: "/nonexistent-decoy" },
       brand: ACME,
     });
-    // <base>/acme-<uid>/acme-<uid>/proj/<uuid> -- the shared root and the engine dir, both branded.
-    expect(paths.root).toBe(join(realpathSync(base), `acme-${uid}`, `acme-${uid}`, "proj", "11111111-1111-4111-8111-111111111111"));
+    // <base>/acme-<uid>/<project>/<session> -- the shared root, branded.
+    expect(dirname(dirname(paths.root))).toBe(join(realpathSync(base), `acme-${uid}`));
     expect(paths.root).not.toContain(`winter-${uid}`);
   });
 

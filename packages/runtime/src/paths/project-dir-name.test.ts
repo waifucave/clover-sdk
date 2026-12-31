@@ -85,7 +85,7 @@ describe("resolveProjectDirName (Controller Ruling P1-N)", () => {
       // the temp resolver, given the SAME env, keeps using the ordinary tempProjectKey.
       const dirs = sessionTempDir({ tempProjectKey: keys.tempProjectKey, backendUuid: "11111111-1111-4111-8111-111111111111", env });
 
-      expect(dirs.root).toContain(keys.tempProjectKey);
+      expect(dirs.root).toBe(sessionTempDir({ tempProjectKey: keys.tempProjectKey, backendUuid: "11111111-1111-4111-8111-111111111111", env: { WINTER_TMPDIR: base } }).root);
       expect(dirs.root).not.toContain("totally-different-override-name");
 
       // meanwhile the SAME env's override IS what a persistent-store consumer would get for the

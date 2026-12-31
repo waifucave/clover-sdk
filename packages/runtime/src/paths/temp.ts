@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { homedir, userInfo } from "node:os";
@@ -173,13 +174,47 @@ export interface SessionTempDirPaths {
   tasks: string;
 }
 
-// D18: ${realpath(<PREFIX>TMPDIR|/tmp)}/<root>-<uid>/<root>-<uid>/<tempProjectKey>/<backendUuid>/,
-// where <root> is `brand.tempRootName`
-// — the OUTER "<root>-<uid>" is the shared per-user root (the value handed to a spawned
-// official-branch child as CLAUDE_CODE_TMPDIR, whose own hard-coded sibling becomes claude-<uid>
-// alongside it); the INNER "<root>-<uid>" is Winter's own engine directory, following the
-// identical <engine>-<uid>/<key>/<uuid> shape as that sibling. Only the base is realpath'd (macOS
-// /tmp -> /private/tmp) — done ONCE, up front, before composing the rest of the chain; every level
+/** The session's folder below `<root>-<user>`: eight digits for the project, sixteen for the session. The same project and
+ *  session always get the same two, so a later run finds its own folder. */
+function shortName(value: string, digits: number): string {
+  return createHash("sha256").update(value).digest("hex").slice(0, digits);
+}
+
+/** The levels of a session's temp folder below a base, outermost first. The one place that spells them. */
+function tempLevels(base: string, opts: SessionTempDirOptions, brand: TempBrand): { sharedRoot: string; projectDir: string; sessionDir: string } {
+  assertSafeSegment(opts.tempProjectKey, "tempProjectKey");
+  assertSafeSegment(opts.backendUuid, "backendUuid");
+  const sharedRoot = join(base, `${brand.tempRootName}-${tempUserSegment(platformOf())}`);
+  const projectDir = join(sharedRoot, shortName(opts.tempProjectKey, 8));
+  return { sharedRoot, projectDir, sessionDir: join(projectDir, shortName(opts.backendUuid, 16)) };
+}
+
+/** Where `sessionTempDir` keeps a session's folder (its `root`), by name alone: nothing is made and nothing is checked. For a host
+ *  that looks for a session's folder, or removes it. A base that isn't there is taken as written. */
+export function sessionTempPath(opts: SessionTempDirOptions): string {
+  const brand = requireBrand(opts.brand);
+  let base = resolveTempBase(opts.env, brand);
+  try {
+    base = realpathSync(base);
+  } catch {
+    /* not there: as written */
+  }
+  return tempLevels(base, opts, brand).sessionDir;
+}
+
+// D18: ${realpath(<PREFIX>TMPDIR|/tmp)}/<root>-<uid>/<project>/<session>/, where <root> is `brand.tempRootName` and the last
+// two are short hashes of `tempProjectKey` and `backendUuid` (`shortName`).
+//
+// WHY THEY ARE SHORT. The folder is every command's TMPDIR, and programs keep their Unix sockets there: the whole path of a
+// socket may have 103 bytes on macOS and 107 on Linux. Up to 0.0.170 the chain was `<root>-<uid>/<root>-<uid>/<key>/<uuid>`,
+// with the project's whole path in <key>: 110 characters for an ordinary folder, before the socket's own name, so whatever
+// listened there failed (Qt programs, tmux, ssh's ControlMaster, gpg, test runners). Now it is under 50 on the default base of
+// macOS and Linux. Keep it below 60. A folder of the older form is left as it is, with its files where a resumed
+// session's transcript says they are; the session's commands get the new one.
+//
+// "<root>-<uid>" is the shared per-user root (the value handed to a spawned official-branch child as CLAUDE_CODE_TMPDIR, whose
+// own hard-coded claude-<uid> then lies beside the projects' folders; a hash has no "-", so the two never meet). Only the base
+// is realpath'd (macOS /tmp -> /private/tmp) — done ONCE, up front, before composing the rest of the chain; every level
 // beneath it is created/validated by ensureValidatedDir above, never realpath'd again. scratchpad/
 // is created eagerly here; tasks/ stays lazy (see ensureTasksDir). `uid` is always the real
 // process uid (process.getuid()) — never injectable, never a fixed literal: a fixed suffix would
@@ -193,16 +228,11 @@ export function sessionTempDir(opts: SessionTempDirOptions): SessionTempDirPaths
   const rawBase = resolveTempBase(opts.env, brand);
   // Windows' per-user fallback may not exist yet (a fresh profile); the host's own override is never created for it.
   if (platformOf() === "win32" && isUnset((opts.env ?? process.env)[envName(brand, "TMPDIR")])) mkdirSync(rawBase, { recursive: true });
-  const base = realpathSync(rawBase);
-  const uid = tempUserSegment(platformOf());
-  const sharedRoot = join(base, `${brand.tempRootName}-${uid}`);
-  const engineDir = join(sharedRoot, `${brand.tempRootName}-${uid}`);
-  const projectDir = join(engineDir, opts.tempProjectKey);
-  const sessionDir = join(projectDir, opts.backendUuid);
+  const { sharedRoot, projectDir, sessionDir } = tempLevels(realpathSync(rawBase), opts, brand);
   const scratchpad = join(sessionDir, "scratchpad");
   const tasks = join(sessionDir, "tasks");
 
-  for (const level of [sharedRoot, engineDir, projectDir, sessionDir, scratchpad]) {
+  for (const level of [sharedRoot, projectDir, sessionDir, scratchpad]) {
     ensureValidatedDir(level);
   }
 

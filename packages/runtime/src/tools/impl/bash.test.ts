@@ -13,7 +13,7 @@ import { resetBackgroundTaskRuntimeForTest, getTask, stopSessionShellTasks, reso
 import { taskStopExecutor } from "./task-stop.ts";
 import { capOutput, formatForegroundResult, parseBashInput, resolveTimeout, extractBashPaths, computeWritableRoots, buildRunCommandOptions } from "./bash.ts";
 import { buildSeatbeltProfile, canonicalizePath } from "../../sandbox/profile.ts";
-import type { SessionTempDirPaths } from "../../paths/temp.ts";
+import { sessionTempDir, type SessionTempDirPaths } from "../../paths/temp.ts";
 
 function proj(): string {
   return realpathSync(mkdtempSync(join(tmpdir(), "winter-bash-test-")));
@@ -115,6 +115,25 @@ describe("computeWritableRoots", () => {
   test("unions ctx.sandboxSettings.filesystem.allowWrite in, additively", () => {
     const ctx = fakeCtx({ sandboxSettings: { filesystem: { allowWrite: ["/extra/allowed"] } } });
     expect(computeWritableRoots(ctx)).toEqual([ctx.tempDir, "/extra/allowed"]);
+  });
+});
+
+// A socket's whole path may have 103 bytes on macOS and 107 on Linux. perl, because it hands the path to the system as it is
+// (Bun finds a way round a long one).
+describe.skipIf(process.platform === "win32")("a command's TMPDIR leaves room for a Unix socket", () => {
+  test("a program listens on a socket with a 40-character name in it, and another connects", async () => {
+    // As long as the default base is on macOS (`/private/tmp`), and a little longer: a folder of this test alone.
+    const base = realpathSync(mkdtempSync("/tmp/w-"));
+    try {
+      const tempDir = sessionTempDir({ tempProjectKey: "-Users-somebody--moss-scratch-alpha-and-a-long-folder-name", backendUuid: "33333333-3333-4333-8333-333333333333", env: { WINTER_TMPDIR: base } }).root;
+      const name = `${"s".repeat(35)}.sock`;
+      expect(name).toHaveLength(40);
+      const script = 'use Socket; my $p = "$ENV{TMPDIR}/$ARGV[0]"; socket(my $s, PF_UNIX, SOCK_STREAM, 0) or die; bind($s, sockaddr_un($p)) or die "bind: $!"; listen($s, 1) or die; -S $p or die "no socket at $p"; socket(my $c, PF_UNIX, SOCK_STREAM, 0) or die; connect($c, sockaddr_un($p)) or die "connect: $!"; print "connected\\n";';
+      const r = await bash()({ command: `perl -e '${script}' ${name}` }, fakeCtx({ tempDir, sandboxSettings: { enabled: false } }));
+      expect(JSON.stringify(r)).toContain("connected");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 });
 
