@@ -1,29 +1,28 @@
-// 0.0.56 (W7): the LIVE probe for OpenRouter -- reasoning_details replay, Anthropic prompt caching through
-// OpenRouter, and OpenRouter's reported cost. Run by the OWNER with their own key, never by a test, an
-// agent or CI.
+// 0.0.56 (W7): the LIVE probe for OpenRouter -- Claude's reasoning sent back in a tool loop, Anthropic prompt caching
+// through OpenRouter, and OpenRouter's reported cost. Since 2027-01-01 Claude goes over OpenRouter's Messages API. Run by
+// the OWNER with their own key, never by a test, an agent or CI.
 //
 // PLAIN NODE ESM, importing the two provider packages BY NAME and nothing else, so the same file runs
 // from a checkout (after `bun run build:packages`) and from a scratch project that installed the packed
 // or published tarballs -- exactly the install a Node host has.
 //
-// WHAT IT DOES -- five requests and six checks, all through the shipped Chat Completions adapter, the
-// stream assembler and the history renderer, i.e. the consumer's own path:
+// WHAT IT DOES -- five requests and six checks, all through the shipped adapter, the stream assembler and the history
+// renderer, i.e. the consumer's own path. A request that went over Chat Completions (the fallback) is said on its line:
 //   1. haiku-text     openrouter/anthropic/claude-haiku-5.5, one short answer, with `systemBlocks` at
 //                     scope org and `cacheTtl: "1h"` (W1): PASS when it answers and reports usage.
 //   2. haiku-cache    the SAME prefix again: PASS when the provider reports a cache read (W1).
-//   3. haiku-cost     PASS when OpenRouter's `usage.cost` arrived as `reportedCostUsd` on both calls (W5).
-//   4. sonnet-param   checked on the OUTGOING request body before anything is judged on the response:
-//                     PASS when it carries OpenRouter's `reasoning: { effort: "high" }` (W7: without it
-//                     OpenRouter returns no `reasoning_details` and there is nothing to replay).
+//   3. haiku-cost     PASS when OpenRouter's `usage.cost` arrived as `reportedCostUsd` on both calls (W5). OpenRouter's
+//                     schema states the field for an unstreamed answer only, so a FAIL here says that a streamed one has
+//                     none and the list price stands in its place.
+//   4. sonnet-param   checked on the OUTGOING request before anything is judged on the response: PASS when it went to
+//                     `/messages` with `output_config: { effort: "high" }` and adaptive thinking.
 //   5. sonnet-call    openrouter/anthropic/claude-sonnet-5.5 at effort `high`, asked a question that
 //                     needs a little reasoning before its one tool call: PASS when it calls the tool AND
-//                     `reasoning_details` were captured (W7). Its line carries CONTENT-FREE stream
-//                     diagnostics: the delta key names seen, whether `reasoning` / `reasoning_details`
-//                     appeared (with their types and counts), `reasoning_tokens`, and the last chunk's and
-//                     its choice's top-level keys -- names, types and numbers, never text or signatures.
-//   6. sonnet-replay  the tool result sent back with the captured `reasoning_details` replayed verbatim:
-//                     PASS when at least one entry was replayed, byte for byte, and the provider accepts it
-//                     and answers (W7 -- the step that breaks without it). Zero replayed entries is a FAIL.
+//                     signed thinking blocks were captured (W7). Its line carries CONTENT-FREE stream
+//                     diagnostics: event names, block and delta types, and the keys of `usage` -- names, never
+//                     text or signatures.
+//   6. sonnet-replay  the tool result sent back with the captured thinking blocks as they were: PASS when at least one
+//                     was sent back, byte for byte, and the provider accepts it and answers. None sent back is a FAIL.
 // Exactly ONE Sonnet tool round-trip (steps 4-5); the rest is Haiku 5.5, $0.10 / $0.50 per MTok. A run
 // costs well under one US cent.
 //
@@ -31,7 +30,7 @@
 // store -- never from argv, never from a file, never from a Keychain. It is never printed, never logged,
 // and every message this script prints passes `redact()`, which removes the key's value and any
 // `sk-or-...` token. Output is step names, PASS/FAIL, token counts, costs, and the COUNT and `type`s of
-// reasoning entries -- never model text, never a signature.
+// thinking blocks -- never model text, never a signature.
 //
 // Usage, from a checkout (the key already exported in your shell -- do not type it on the command line):
 //   bun run build:packages && node scripts/probe-openrouter-reasoning.mjs
@@ -67,14 +66,16 @@ if (!DRY_RUN && secret.length === 0) {
 
 if (DRY_RUN) installDryRunResponder();
 
-// Every outgoing request BODY is kept (in memory, never printed) so a step can check what was sent. The
+// Every outgoing request BODY and address is kept (in memory, never printed) so a step can check what was sent. The
 // headers -- where the key travels -- are not looked at.
 const sentBodies = [];
+const sentPaths = [];
 // ...and every response's SSE stream is read a second time (a tee of the same bytes the adapter reads)
 // into CONTENT-FREE facts: key names, value types, counts and token numbers. Never a string value.
 const streamFacts = [];
 const innerFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
+  sentPaths.push(new URL(typeof input === "string" ? input : input.url).pathname.replace("/api/v1", ""));
   try {
     sentBodies.push(JSON.parse(String(init?.body ?? "null")));
   } catch {
@@ -87,79 +88,36 @@ globalThis.fetch = async (input, init) => {
   return response;
 };
 
-const typeOf = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
-
-/** Reads one SSE response into names, types and counts only. */
+/** Reads one SSE response into names and types only. */
 async function summarizeStream(response, facts) {
-  facts.deltaKeys = new Set();
-  facts.chunkKeys = new Set();
-  facts.reasoning = { chunks: 0, types: new Set() };
-  facts.reasoningDetails = { chunks: 0, entries: 0, entryTypes: new Set(), entryKeys: new Set(), types: new Set() };
-  facts.messageReasoningDetails = 0;
-  facts.reasoningTokens = undefined;
-  facts.lastChunkKeys = [];
-  facts.lastChoiceKeys = [];
   let text;
   try {
     text = await response.text();
   } catch {
     return;
   }
+  facts.events = new Set();
+  facts.blocks = new Set();
+  facts.deltas = new Set();
+  facts.usageKeys = new Set();
   for (const line of text.split("\n")) {
     if (!line.startsWith("data:")) continue;
-    const data = line.slice(5).trim();
-    if (data === "[DONE]" || data.length === 0) continue;
-    let chunk;
+    let event;
     try {
-      chunk = JSON.parse(data);
+      event = JSON.parse(line.slice(5));
     } catch {
       continue;
     }
-    if (chunk === null || typeof chunk !== "object") continue;
-    for (const k of Object.keys(chunk)) facts.chunkKeys.add(k);
-    facts.lastChunkKeys = Object.keys(chunk);
-    const details = chunk.usage?.completion_tokens_details;
-    if (details && typeof details.reasoning_tokens === "number") facts.reasoningTokens = details.reasoning_tokens;
-    for (const choice of Array.isArray(chunk.choices) ? chunk.choices : []) {
-      if (choice === null || typeof choice !== "object") continue;
-      facts.lastChoiceKeys = Object.keys(choice);
-      const delta = choice.delta;
-      if (delta && typeof delta === "object") {
-        for (const k of Object.keys(delta)) facts.deltaKeys.add(k);
-        if ("reasoning" in delta && delta.reasoning !== null) {
-          facts.reasoning.chunks++;
-          facts.reasoning.types.add(typeOf(delta.reasoning));
-        }
-        if ("reasoning_details" in delta) {
-          facts.reasoningDetails.chunks++;
-          facts.reasoningDetails.types.add(typeOf(delta.reasoning_details));
-          for (const entry of Array.isArray(delta.reasoning_details) ? delta.reasoning_details : []) {
-            facts.reasoningDetails.entries++;
-            if (entry && typeof entry === "object") {
-              facts.reasoningDetails.entryTypes.add(String(entry.type));
-              for (const k of Object.keys(entry)) facts.reasoningDetails.entryKeys.add(k);
-            }
-          }
-        }
-      }
-      const message = choice.message;
-      if (message && typeof message === "object" && Array.isArray(message.reasoning_details)) facts.messageReasoningDetails += message.reasoning_details.length;
-    }
+    if (event === null || typeof event !== "object") continue;
+    facts.events.add(String(event.type));
+    if (event.content_block?.type !== undefined) facts.blocks.add(String(event.content_block.type));
+    if (event.delta?.type !== undefined) facts.deltas.add(String(event.delta.type));
+    for (const k of Object.keys(event.usage ?? {})) facts.usageKeys.add(k);
   }
 }
 
 const list = (set) => [...set].sort().join(",") || "-";
-function describeFacts(facts) {
-  if (facts === undefined || facts.deltaKeys === undefined) return "stream: no diagnostics";
-  const r = facts.reasoning;
-  const d = facts.reasoningDetails;
-  return (
-    `stream: deltaKeys=[${list(facts.deltaKeys)}] reasoning=${r.chunks > 0 ? `yes(${r.chunks} chunks, ${list(r.types)})` : "no"} ` +
-    `reasoning_details=${d.chunks > 0 ? `yes(${d.chunks} chunks, ${list(d.types)}, ${d.entries} entries, types=[${list(d.entryTypes)}], keys=[${list(d.entryKeys)}])` : "no"} ` +
-    `message.reasoning_details=${facts.messageReasoningDetails} reasoning_tokens=${facts.reasoningTokens ?? "absent"} ` +
-    `chunkKeys=[${list(facts.chunkKeys)}] lastChunkKeys=[${facts.lastChunkKeys.join(",")}] lastChoiceKeys=[${facts.lastChoiceKeys.join(",")}]`
-  );
-}
+const describeFacts = (facts) => (facts?.events === undefined ? "stream: no diagnostics" : `stream: events=[${list(facts.events)}] blocks=[${list(facts.blocks)}] deltas=[${list(facts.deltas)}] usageKeys=[${list(facts.usageKeys)}]`);
 
 const catalog = loadCatalog();
 const registry = createRegistry(catalog);
@@ -192,6 +150,8 @@ function record(step, pass, detail) {
   results.push({ step, pass });
   say(`${pass ? "PASS" : "FAIL"}  ${step.padEnd(14)} ${detail}`);
 }
+/** Which of OpenRouter's two ways the last request took. */
+const wayTaken = () => (sentPaths.at(-1) === "/messages" ? "" : ` (fell back to ${sentPaths.at(-1) ?? "nothing"})`);
 const usageLine = (u) => (u === undefined ? "no usage" : `in=${u.inputTokens} out=${u.outputTokens} cacheRead=${u.cacheReadTokens ?? 0} cacheWrite=${u.cacheWriteTokens ?? 0} cost=${u.reportedCostUsd ?? "absent"}`);
 const failure = (err) => (err && typeof err === "object" && "error" in err ? `${err.error.code}${err.error.status !== undefined ? ` ${err.error.status}` : ""}: ${err.error.message}` : String(err && err.message ? err.message : err));
 
@@ -216,14 +176,14 @@ async function main() {
   let first;
   try {
     first = await haikuCall();
-    record("haiku-text", first.kind === "text" && first.text.length > 0 && first.usage !== undefined, usageLine(first.usage));
+    record("haiku-text", first.kind === "text" && first.text.length > 0 && first.usage !== undefined, usageLine(first.usage) + wayTaken());
   } catch (err) {
     record("haiku-text", false, failure(err));
   }
   let second;
   try {
     second = await haikuCall();
-    record("haiku-cache", (second.usage?.cacheReadTokens ?? 0) > 0, usageLine(second.usage));
+    record("haiku-cache", (second.usage?.cacheReadTokens ?? 0) > 0, usageLine(second.usage) + wayTaken());
   } catch (err) {
     record("haiku-cache", false, failure(err));
   }
@@ -247,15 +207,13 @@ async function main() {
     const pending = foldProviderStream(resolved.adapter.streamTurn(sonnetRequest(history), ctx));
     call = await pending.finally(() => {
       const sent = sentBodies[before];
-      const param = sent && typeof sent === "object" ? sent.reasoning : undefined;
-      const ok = param !== null && typeof param === "object" && param.effort === SONNET_EFFORT && !("reasoning_effort" in sent);
-      record("sonnet-param", ok, ok ? `request carried reasoning: { effort: "${SONNET_EFFORT}" }` : `request carried ${sent === undefined ? "nothing (no request was sent)" : `reasoning=${JSON.stringify(param)} reasoning_effort=${JSON.stringify(sent?.reasoning_effort)}`} -- OpenRouter's reasoning parameter is missing`);
+      const ok = sentPaths[before] === "/messages" && sent?.output_config?.effort === SONNET_EFFORT && sent?.thinking?.type === "adaptive";
+      record("sonnet-param", ok, ok ? `went to /messages with output_config: { effort: "${SONNET_EFFORT}" }` : sent === undefined ? "nothing was sent" : `went to ${sentPaths[before]} with output_config=${JSON.stringify(sent?.output_config)} thinking.type=${sent?.thinking?.type}`);
     });
-    captured = (call.nativeState?.items ?? []).filter((i) => i && i.type === "winter.reasoning_details").flatMap((i) => i.details);
-    const types = [...new Set(captured.map((d) => (d && typeof d === "object" ? String(d.type) : "?")))].join(",") || "none";
+    captured = (call.thinking?.blocks ?? []).filter((b) => typeof b.signature === "string" && b.signature.length > 0);
     const facts = streamFacts[streamFacts.length - 1];
     await facts?.done;
-    record("sonnet-call", call.kind === "tool_use" && captured.length > 0, `kind=${call.kind} reasoning_details=${captured.length} (${types}) ${usageLine(call.usage)}`);
+    record("sonnet-call", call.kind === "tool_use" && captured.length > 0, `kind=${call.kind} signed thinking blocks=${captured.length} ${usageLine(call.usage)}${wayTaken()}`);
     say(`      diagnostics  ${describeFacts(facts)}`);
   } catch (err) {
     record("sonnet-call", false, failure(err));
@@ -263,16 +221,12 @@ async function main() {
   if (call?.kind === "tool_use") {
     history.push(assembledToMessage(call, origin));
     history.push({ role: "tool", content: call.calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, content: "Sunny, 21 C." })) });
-    const replayed = (() => {
-      const rendered = sonnetRequest(history).messages.find((m) => m.role === "assistant");
-      return (rendered?.nativeState?.items ?? []).filter((i) => i && i.type === "winter.reasoning_details").flatMap((i) => i.details);
-    })();
     try {
       const answer = await foldProviderStream(resolved.adapter.streamTurn(sonnetRequest(history), ctx));
       const sent = sentBodies[sentBodies.length - 1];
-      const onWire = (sent?.messages ?? []).filter((m) => m.role === "assistant").flatMap((m) => (Array.isArray(m.reasoning_details) ? m.reasoning_details : []));
-      const verbatim = replayed.length > 0 && JSON.stringify(replayed) === JSON.stringify(captured) && JSON.stringify(onWire) === JSON.stringify(captured);
-      record("sonnet-replay", answer.kind === "text" && answer.text.length > 0 && verbatim, `${replayed.length === 0 ? "FAIL: 0 entries replayed" : `replayed ${onWire.length} entr${onWire.length === 1 ? "y" : "ies"} on the wire, ${verbatim ? "verbatim" : "NOT verbatim"}`}; answered=${answer.kind === "text" && answer.text.length > 0}; ${usageLine(answer.usage)}`);
+      const onWire = (sent?.messages ?? []).filter((m) => m.role === "assistant").flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "thinking");
+      const verbatim = onWire.length > 0 && JSON.stringify(onWire) === JSON.stringify(captured);
+      record("sonnet-replay", answer.kind === "text" && answer.text.length > 0 && verbatim, `${onWire.length === 0 ? "0 thinking blocks sent back" : `sent ${onWire.length} thinking block${onWire.length === 1 ? "" : "s"} back, ${verbatim ? "verbatim" : "NOT verbatim"}`}; answered=${answer.kind === "text" && answer.text.length > 0}; ${usageLine(answer.usage)}${wayTaken()}`);
     } catch (err) {
       record("sonnet-replay", false, failure(err));
     }
@@ -287,30 +241,29 @@ async function main() {
 
 // --- the dry-run responder ----------------------------------------------------------------------
 function installDryRunResponder() {
-  const sse = (chunks) => new Response(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n", { status: 200, headers: { "content-type": "text/event-stream" } });
+  const sse = (events) => new Response(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""), { status: 200, headers: { "content-type": "text/event-stream" } });
+  const turn = (blocks, stop, usage = {}) =>
+    sse([
+      { type: "message_start", message: { id: "dry", type: "message", role: "assistant", model: "dry", content: [], usage: { input_tokens: 100, output_tokens: 1, ...usage } } },
+      ...blocks.flatMap(([content_block, ...deltas], index) => [{ type: "content_block_start", index, content_block }, ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })), { type: "content_block_stop", index }]),
+      { type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 6, cost: 0.0002 } },
+      { type: "message_stop" },
+    ]);
+  const text = (words) => [{ type: "text", text: "" }, { type: "text_delta", text: words }];
   let haikuCalls = 0;
   globalThis.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input.url;
-    if (!url.startsWith("https://openrouter.ai/api/v1/")) throw new Error(`dry run: refused a request to ${url}`);
+    if (url !== "https://openrouter.ai/api/v1/messages") throw new Error(`dry run: refused a request to ${url}`);
     const body = JSON.parse(String(init?.body ?? "{}"));
-    const usage = (extra) => ({ choices: [], usage: { prompt_tokens: 1600, completion_tokens: 6, cost: 0.0002, prompt_tokens_details: extra } });
-    if (String(body.model).includes("haiku")) {
-      haikuCalls++;
-      return sse([{ id: `dry-${haikuCalls}`, choices: [{ index: 0, delta: { content: "Hello there." }, finish_reason: "stop" }] }, usage(haikuCalls === 1 ? { cached_tokens: 0, cache_write_tokens: 1500 } : { cached_tokens: 1500 })]);
-    }
-    const replay = body.messages.some((m) => m.role === "assistant" && Array.isArray(m.reasoning_details));
-    // Like the real service as the live run found it: no `reasoning` object, no `reasoning_details`.
-    const reasons = body.reasoning !== null && typeof body.reasoning === "object";
-    if (!replay) {
-      if (!reasons) return sse([{ id: "dry-s1", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "toolu_dry", type: "function", function: { name: "get_weather", arguments: '{"city":"Oslo"}' } }] }, finish_reason: "tool_calls" }] }, usage({ cached_tokens: 0 })]);
-      return sse([
-        { id: "dry-s1", choices: [{ index: 0, delta: { reasoning: "dry thinking", reasoning_details: [{ type: "reasoning.text", text: "dry thinking", format: "anthropic-claude-v1", index: 0 }] }, finish_reason: null }] },
-        { id: "dry-s1", choices: [{ index: 0, delta: { reasoning_details: [{ type: "reasoning.text", signature: "dry-signature", format: "anthropic-claude-v1", index: 0 }] }, finish_reason: null }] },
-        { id: "dry-s1", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "toolu_dry", type: "function", function: { name: "get_weather", arguments: '{"city":"Oslo"}' } }] }, finish_reason: "tool_calls" }] },
-        usage({ cached_tokens: 0 }),
-      ]);
-    }
-    return sse([{ id: "dry-s2", choices: [{ index: 0, delta: { content: "Sunny and mild." }, finish_reason: "stop" }] }, usage({ cached_tokens: 0 })]);
+    if (String(body.model).includes("haiku")) return turn([text("Hello there.")], "end_turn", ++haikuCalls === 1 ? { cache_creation_input_tokens: 1500 } : { cache_read_input_tokens: 1500 });
+    if (body.messages.some((m) => m.role === "assistant")) return turn([text("Sunny and mild.")], "end_turn");
+    return turn(
+      [
+        [{ type: "thinking", thinking: "", signature: "" }, { type: "thinking_delta", thinking: "dry thinking" }, { type: "signature_delta", signature: "dry-signature" }],
+        [{ type: "tool_use", id: "toolu_dry", name: "get_weather", input: {} }, { type: "input_json_delta", partial_json: '{"city":"Oslo"}' }],
+      ],
+      "tool_use",
+    );
   };
 }
 
