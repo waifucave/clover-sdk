@@ -125,6 +125,26 @@ describe("a request over the Messages API", () => {
     expect(sent.at(-1)!.body["output_config"]).toBeUndefined();
   });
 
+  test("the instructions and the conversation's end are marked for the cache, an hour where it is asked", async () => {
+    const sent = stub(either);
+    const blocks = { system: "Rules.This bot.Now.", systemBlocks: [{ text: "Rules.", cacheScope: "global" as const }, { text: "This bot.", cacheScope: "org" as const }, { text: "Now.", cacheScope: null }] };
+    for (const row of ROWS.filter(openRouterUsesMessages)) {
+      await turn({ model: row.upstreamId, ...blocks });
+      await turn({ model: row.upstreamId, ...blocks, cacheTtl: "1h", messageCacheTtl: { rolling: "1h" } });
+      for (const [{ body }, mark] of [[sent.at(-2)!, { type: "ephemeral" }], [sent.at(-1)!, { type: "ephemeral", ttl: "1h" }]] as const) {
+        expect([row.key, body["system"]]).toEqual([row.key, [{ type: "text", text: "Rules.", cache_control: mark }, { type: "text", text: "This bot.", cache_control: mark }, { type: "text", text: "Now." }]]);
+        expect([row.key, body["messages"]]).toEqual([row.key, [{ role: "user", content: [{ type: "text", text: "hi", cache_control: mark }] }]]);
+      }
+    }
+  });
+
+  test("`none` as the effort of a later message is refused before a byte is sent", async () => {
+    const sent = stub(either);
+    const messages: ProviderMessageLike[] = [{ role: "user", content: "one" }, { role: "assistant", content: "ok" }, { role: "system", content: [], outputConfig: { effort: "none" } }, { role: "user", content: "two" }];
+    for (const model of ["anthropic/claude-opus-5", "anthropic/claude-haiku-5.5", "anthropic/claude-fable-5.2"]) await expect(turn({ model, messages })).rejects.toThrow(/"none"/);
+    expect(sent).toEqual([]);
+  });
+
   test("the answer: thinking, text, the cache's tokens, and the cost when OpenRouter states it", async () => {
     stub((_one, n) => messagesAnswer(n === 0 ? {} : { cost: 0.0123, is_byok: false }));
     const events = await turn();

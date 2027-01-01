@@ -61,6 +61,8 @@ export function withOpenRouterMessages(chat: ProviderAdapter, options: OpenRoute
   function streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
     const row = ctx.connection.providerId === OPENROUTER ? options.descriptors?.(req.model, OPENROUTER) : undefined;
     if (row === undefined || !openRouterUsesMessages(row)) return chat.streamTurn(req, ctx);
+    // `none` is no level of a later message on either API. The engine puts that change at the top of the request.
+    if (req.messages.some((m) => m.outputConfig?.effort === "none")) throw new ProviderRequestError({ code: "capability", message: `"${row.key}" takes no "none" as the effort of a later message`, retryable: false });
     const place = `${ctx.connection.baseUrl ?? ""}|${row.key}`;
     const plain = (): AsyncIterable<ProviderEvent> => chat.streamTurn(forPlainWire(req), ctx);
     if (chatOnly.has(place)) return plain();
