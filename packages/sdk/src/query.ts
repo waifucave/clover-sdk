@@ -112,7 +112,7 @@ export interface QueryInternal {
  * R-7b-4: the per-session MESSAGING FACET -- `RuntimeMessagingAdapter` (WS-10 §15) reached over this
  * session's own control channel.
  *
- * WHO CALLS IT: `@yanlinglabs/winter-runtime-sdk`, from the HOST process. A spawned Winter session's
+ * WHO CALLS IT: `winter-runtime-sdk`, from the HOST process. A spawned Winter session's
  * children live inside that session's process, behind a pipe; without this facet the router owns a
  * RuntimeDirectory that can address the session and nothing inside it, so WS-15 §6.2's "running
  * Winter child" and "terminal Winter child" rows have no mechanism at all.

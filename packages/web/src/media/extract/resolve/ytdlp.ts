@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/resolve/ytdlp.ts: the error
+// MIT License, Copyright (c) 2026 waifucave. Adapted from video-extract-mcp's src/resolve/ytdlp.ts: the error
 // classifier is ported as it was; the run is this package's (two runs, a size check between them, no quality cap). The
 // captions are fetched apart from the run (`../../captions.ts`), from the info `onInfo` hands on before the download
 // starts; the range retry is not carried over. The cookie retry (`borrow.ts`): only after the site refused (a sign-in

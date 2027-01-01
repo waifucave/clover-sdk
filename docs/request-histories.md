@@ -62,6 +62,8 @@ For an imported trace without a native signature, Google's [transfer instruction
 
 ## Bedrock Converse
 
+Claude 4.5 and later go through InvokeModel instead, whose body is [Messages](https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock-legacy) and follows the rules for that wire. What follows is for every other model and for a place that only serves Converse.
+
 - [Messages](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Message.html) have user and assistant roles. We alternate them with user at both ends. Include only nonblank text and nonempty content. Only user turns carry images and documents, at most 20 images (3.75 MB and 8,000 pixels per dimension each) and five documents (4.5 MB each, with accompanying text) per message.
 - [Tool uses](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ToolUseBlock.html) and [results](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ToolResultBlock.html) share IDs of 1–64 letters, digits, underscores, dots, colons or hyphens. Results lead the next user message. Use a text placeholder for an empty result. [Tool specifications](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ToolSpecification.html) take an object schema and 1–64 letters, digits, underscores or hyphens in the name. Preserve [reasoning text and signatures](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html) together.
 

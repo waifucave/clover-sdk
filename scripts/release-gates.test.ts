@@ -502,7 +502,7 @@ describe("release.yml publishes to BOTH registries, npm second and token-gated",
   test("item 5 / R-7b-5: the npm set is DATA, and it is EXACTLY the closure of {wrapper, runtime} + {harness roots}", () => {
     // npm gets what an out-of-repo consumer installs and nothing else. Two kinds of ROOT:
     //   * THE WRAPPER -- `npm install @waifucave/clover-agent-sdk` must work;
-    //   * THE HARNESS ROOTS (R-7b-5) -- `@yanlinglabs/winter-runtime-sdk` lives in its own repository
+    //   * THE HARNESS ROOTS (R-7b-5) -- `winter-runtime-sdk` lives in its own repository
     //     and needs both conformance harnesses as dev dependencies; without them on npm its CI would
     //     need a cross-repo `read:packages` token whose only purpose is fetching test fixtures.
     // ...and then the CLOSURE of those roots, because a published manifest pins its `dependencies` at
@@ -702,7 +702,7 @@ describe("release.yml publishes to BOTH registries, npm second and token-gated",
     // The root file itself, and one in every publishable package.
     const rootLicense = readFileSync(fileURLToPath(new URL("../LICENSE", import.meta.url)), "utf8");
     expect(rootLicense).toContain("MIT License");
-    expect(rootLicense).toContain("yanlingLabs");
+    expect(rootLicense).toContain("waifucave");
     for (const pkg of discoverPublishablePackages()) {
       const own = readFileSync(join(pkg.dir, "LICENSE"), "utf8");
       expect([pkg.name, own]).toEqual([pkg.name, rootLicense]); // the SAME licence, not a variant

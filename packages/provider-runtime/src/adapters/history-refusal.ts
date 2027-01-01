@@ -32,6 +32,8 @@ const exclusions = [
   /billing|balance|payment|credit|quota|spend|rate[ _-]?limit|throttl|overload|resource[ _-]?exhausted/i,
   /too[ _-](?:large|long|many|big)|exceed|maximum|at most|up to \d|limit(?:ed|s)?\b|context[ _-]?(?:length|window|overflow)|tokens?\b|payload[ _-]?size|dimensions?|megabytes?|\d\s*(?:mb|mib|bytes|pixels)\b|\bmax[ _-](?:size|length|images|tokens|bytes)/i,
   /safety|policy|policies|moderat|content[ _-]?(?:filter|management)|harmful|prohibited|violat|blocked|guardrail|responsible[ _-]?ai|jailbreak|unsafe|inappropriate|restricted|disallowed content/i,
+  // A per-message effort or a tool change the model doesn't take: the engine stops sending it. No history is at fault.
+  /\boutput_config\b|\btool_(?:addition|removal)\b/i,
   /model[ _-]?(?:not|does|is |unavailable|unknown|invalid)|(?:invalid|unknown|unsupported|nonexistent) model|model.{0,120}(?:not found|does not exist|not available)|not supported by (?:this|the) model|deployment|no such model/i,
 ];
 const location = /\b(messages|contents|input)(?:\.|\[)(\d{1,7})\]?(?:(?:\.)(content|parts|tool_calls|output)(?:\.|\[)(\d{1,7})\]?)?/i;

@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/resolve/ytdlp.ts: its one retry with
+// MIT License, Copyright (c) 2026 waifucave. Adapted from video-extract-mcp's src/resolve/ytdlp.ts: its one retry with
 // the person's cookies after a refusal that who is asking can change (a sign-in wall, a 403, a 429), never a second one.
 //
 // The person's cookies for the one site that refused, borrowed through the host's sign-in seam: the video's page, the

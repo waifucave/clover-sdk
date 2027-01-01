@@ -2349,7 +2349,7 @@ describe("WS-13b §2: the widened catalog", () => {
       for (const [name, value] of Object.entries(provider.identityHeaders ?? {})) {
         expect([provider.id, name]).toEqual([provider.id, "Client-Agent"]);
         expect([provider.id, value.startsWith("<product>")]).toEqual([provider.id, true]);
-        expect([provider.id, /winter|yanling/i.test(value)]).toEqual([provider.id, false]);
+        expect([provider.id, /winter|waifucave/i.test(value)]).toEqual([provider.id, false]);
       }
     }
   });

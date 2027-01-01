@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs.
+// MIT License, Copyright (c) 2026 waifucave.
 /** The names in the sign-in entry's lines: `app`, who reads the person's browser ("MOSS"); `tool`, what to call again
  *  once they have signed in ("WebFetch"). */
 export interface SignInWords { app: string; tool: string }

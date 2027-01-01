@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Ported from video-extract-mcp's src/util/run.ts, without its status hooks.
+// MIT License, Copyright (c) 2026 waifucave. Ported from video-extract-mcp's src/util/run.ts, without its status hooks.
 import { spawn } from 'node:child_process';
 
 /** The longest wait a timer holds (2^31 - 1 ms); a longer one fires at once. */

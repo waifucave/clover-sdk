@@ -1,4 +1,5 @@
-// Lane N's barrel — `bedrock-converse@1` and the primitives it is built from. Task 9 (R6-16).
+// Lane N's barrel — `bedrock-converse@1` (Converse, and InvokeModel for the current Claude models) and the primitives it
+// is built from. Task 9 (R6-16).
 //
 // A LANE BARREL RATHER THAN THE PACKAGE'S OWN: `provider-runtime/src/index.ts` is FROZEN (R6-12) and
 // exports no adapters, so a consumer reaches this family through this file. T10's wiring imports
@@ -33,6 +34,8 @@ export {
   toBedrockMessages,
 } from "./converse.ts";
 export type { BedrockAdapter, BedrockAdapterOptions, BedrockRequestBody } from "./converse.ts";
+
+export { BEDROCK_ANTHROPIC_VERSION } from "./invoke-model.ts";
 
 export { requireRegion, resolveAwsCredentials } from "./credentials.ts";
 

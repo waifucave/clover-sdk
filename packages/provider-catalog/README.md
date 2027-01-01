@@ -33,7 +33,8 @@ A reader that knows only `validUntil` sees what it saw before.
 
 **Claude on Amazon Bedrock.** Choose a full key such as `bedrock/global.anthropic.claude-sonnet-5-5`
 or `bedrock/eu.anthropic.claude-sonnet-5-5`. The AWS connection still needs a source Region.
-`bedrockInferenceId(row.upstreamId, region)` gives the Converse ID. Pass the original catalog row to
+`bedrockInferenceId(row.upstreamId, region)` gives the ID for Converse and InvokeModel. `bedrockUsesInvokeModel(row)` says which
+of the two the adapter takes: InvokeModel for Claude 4.5 and later, Converse for the rest. Pass the original catalog row to
 `bedrockModelForRegion(row, region)` for that connection's prices and end date.
 
 **Claude on Google Cloud.** Provider `vertex-anthropic`, apart from `vertex`, which speaks Gemini's dialect. There is one row per

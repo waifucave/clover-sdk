@@ -4,8 +4,14 @@
 // to {"type": "enabled"}", `budget_tokens` is ignored, and its `input_tokens` is the whole prompt, "including
 // cache_read_input_tokens", with the counts in `message_delta` (`message_start` reports zero).
 
-/** The request body as the host reads it. */
-export function hostMessagesBody(providerId: string, body: Record<string, unknown>): Record<string, unknown> {
+//
+// OpenRouter (https://openrouter.ai/docs/api/api-reference/anthropic-messages/create-a-message, read 2027-01-01): `session_id`
+// is "the sticky routing key, routing all requests in the session to the same provider to maximize prompt cache hits".
+import { wireConversationId } from "../../identity.ts";
+
+/** The request body as the host reads it. `conversation` is the one this request's cache belongs to. */
+export function hostMessagesBody(providerId: string, body: Record<string, unknown>, conversation?: string): Record<string, unknown> {
+  if (providerId === "openrouter" && conversation) return { ...body, session_id: wireConversationId(conversation) };
   const thinking = body["thinking"] as { type?: unknown } | undefined;
   return providerId === "wafer" && thinking?.type === "adaptive" ? { ...body, thinking: { type: "enabled" } } : body;
 }

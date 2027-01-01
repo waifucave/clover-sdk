@@ -4,7 +4,7 @@
 // repository: the trace normalizer differential.ts already uses to compare a fresh trace against a
 // committed golden, loaders for the committed goldens themselves (R-7a-12: they are publishable),
 // and the pinned-upstream ("official SDK") mechanics WS-02 §6 describes. The router package
-// (`@yanlinglabs/winter-runtime-sdk`, WS-02 §"Execution amendments — Phase 6") consumes this package
+// (`winter-runtime-sdk`, WS-02 §"Execution amendments — Phase 6") consumes this package
 // for its own hermetic tests, per the Phase 7a amendment.
 //
 // Two subpaths exist BESIDE this barrel, each independently importable so a consumer who only wants

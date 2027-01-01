@@ -520,8 +520,8 @@ export function stampNativeState<T extends { nativeState?: ProviderNativeState }
  * the native state is stamped with it (`stampNativeState`), so the renderer replays that state only to
  * the same continuation domain and strips it everywhere else.
  *
- * CONTENT ORDER follows the Winter engine exactly: the STREAM ORDER for the Anthropic family (in-dialect
- * thinking blocks must come back in place), and the per-kind assembly -- reasoning blocks, then the
+ * CONTENT ORDER follows the Winter engine exactly: the STREAM ORDER for the Anthropic family and for any turn
+ * with in-dialect thinking blocks (they must come back in place; Claude on Bedrock writes them too), and the per-kind assembly -- reasoning blocks, then the
  * joined text, then the calls -- for every other family, whose serializers key opaque state on that
  * shape (Gemini's text `thoughtSignature` rides the message's FIRST text part). A text-only turn with no
  * reasoning blocks keeps its content as a plain string, as the engine's history does.
@@ -529,7 +529,7 @@ export function stampNativeState<T extends { nativeState?: ProviderNativeState }
 export function assembledToMessage(turn: AssembledTurn, origin: MessageOrigin): ProviderMessageLike {
   const stamped = stampNativeState(turn, origin);
   const blocks = turn.thinking?.blocks ?? [];
-  const orderedContent = origin.family === "anthropic" ? inStreamOrder(turn) : undefined;
+  const orderedContent = origin.family === "anthropic" || blocks.length > 0 ? inStreamOrder(turn) : undefined;
   let content: string | ContentBlockLike[];
   if (orderedContent !== undefined) content = orderedContent;
   else if (turn.kind === "text") content = blocks.length === 0 ? turn.text : [...blocks, ...(turn.text.length > 0 ? [{ type: "text" as const, text: turn.text }] : [])];

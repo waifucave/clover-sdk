@@ -42,6 +42,16 @@ export function reportedCostUsd(providerId: string, usage: unknown): number | un
   return u === undefined || !Object.hasOwn(DOLLARS, providerId) ? undefined : DOLLARS[providerId]!(u);
 }
 
+/**
+ * The same for the `usage` of a streamed Messages answer. OpenRouter's schema for it has neither `cost` nor `is_byok`
+ * (https://openrouter.ai/docs/api/api-reference/anthropic-messages/create-a-message, `MessagesDeltaEvent`, read 2027-01-01; the
+ * answer that isn't streamed has both). Should one come with the cost alone, it may be OpenRouter's fee beside a bill from the
+ * maker of the person's own key: it counts only where `is_byok` says `false`.
+ */
+export function reportedMessagesCostUsd(providerId: string, usage: unknown): number | undefined {
+  return providerId === "openrouter" && object(usage)?.["is_byok"] !== false ? undefined : reportedCostUsd(providerId, usage);
+}
+
 /** A decimal string in USD, as Vercel writes it. */
 const decimal = (v: unknown): number | undefined => (typeof v === "string" && /^\d+(\.\d+)?(e-?\d+)?$/i.test(v) ? amount(Number(v)) : undefined);
 

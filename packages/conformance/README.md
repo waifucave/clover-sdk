@@ -13,7 +13,7 @@ registry is chosen by the release workflow, not by a committed pin — see
 
 Published to **both** registries. This is one of the org's own test harnesses rather than something a
 consumer of the wrapper installs — and it is on public npm deliberately: the router package
-`@yanlinglabs/winter-runtime-sdk` lives in its own repository and needs these golden traces and this trace normalizer as a dev dependency, and
+`winter-runtime-sdk` lives in its own repository and needs these golden traces and this trace normalizer as a dev dependency, and
 reaching GitHub Packages from that repository's CI would mean a cross-repo `read:packages` token
 whose only purpose is fetching test fixtures.
 

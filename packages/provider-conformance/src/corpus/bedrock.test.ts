@@ -8,7 +8,7 @@ import { THINKING_ENABLED_NEEDS_BUDGET } from "@waifucave/clover-provider-runtim
 import { adapterAsProvider, foldProviderStream } from "../../../runtime/src/provider/bridge.ts";
 import { CORPUS_CASES, formatCorpusReport, runAdapterCorpus } from "./runner.ts";
 import { noRequestContains } from "../fakes/server.ts";
-import { FAKE_ACCESS_KEY_ID, FAKE_SECRET_ACCESS_KEY, bedrockError, eventStreamResponse, startBedrockFake, textTurnFrames } from "../fakes/bedrock.ts";
+import { FAKE_ACCESS_KEY_ID, FAKE_SECRET_ACCESS_KEY, bedrockError, eventStreamResponse, startBedrockFake, textTurnFor, textTurnFrames } from "../fakes/bedrock.ts";
 import {
   BEDROCK_CORPUS_MODEL,
   CORPUS_DESCRIPTOR,
@@ -29,19 +29,19 @@ describe("Bedrock inference profiles", () => {
     const saved = "anthropic.claude-haiku-4-5";
     const haiku = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
     const sonnet = "eu.anthropic.claude-sonnet-4-6";
-    const ok = () => eventStreamResponse(textTurnFrames("done"));
+    const ok = (recorded: { path: string }) => textTurnFor(recorded, "done");
     const fake = await startBedrockFake({ scenarios: { [haiku]: ok, [sonnet]: ok } });
     try {
       const { models } = loadCatalog();
       const harness = (id: string) => createBedrockHarness(fake, { descriptor: models.find((m) => m.key === `bedrock/${id}`)! });
       await harness(saved).events({}, saved);
-      expect(fake.requests[0]?.path).toBe(`/model/${encodeURIComponent(haiku)}/converse-stream`);
+      expect(fake.requests[0]?.path).toBe(`/model/${encodeURIComponent(haiku)}/invoke-with-response-stream`);
       const { adapter, ctx } = harness(sonnet);
       const call = (maxOutputTokens: number) => foldProviderStream(adapter.streamTurn({
         model: sonnet, messages: [{ role: "user", content: "hi" }], maxOutputTokens,
       }, { ...ctx, connection: { ...ctx.connection, region: "eu-central-1" } }));
       expect((await call(64000)).kind).toBe("text");
-      expect(fake.requests[1]?.path).toBe(`/model/${sonnet}/converse-stream`);
+      expect(fake.requests[1]?.path).toBe(`/model/${sonnet}/invoke-with-response-stream`);
       await expect(call(64001)).rejects.toThrow("64000");
       expect(fake.requests).toHaveLength(2);
       expect(fake.signatures.map((s) => [s.region, s.verified])).toEqual([["us-east-1", true], ["eu-central-1", true]]);

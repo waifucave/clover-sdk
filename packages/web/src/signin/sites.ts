@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/util/signInPage.ts: its table of the
+// MIT License, Copyright (c) 2026 waifucave. Adapted from video-extract-mcp's src/util/signInPage.ts: its table of the
 // sites people most often meet a sign-in wall on; moved from MOSS's sign-in plugin. The site's own sign-in page opens in
 // the person's browser; the local page that stood in front of it is not carried over.
 

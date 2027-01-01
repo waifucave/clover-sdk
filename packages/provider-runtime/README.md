@@ -1,7 +1,7 @@
 # `@waifucave/clover-provider-runtime`
 
 Winter's provider layer: the adapter registry, the shipped provider adapters (OpenAI Responses and
-Chat Completions, Anthropic Messages, Google generateContent, Bedrock Converse, the OAuth-backed
+Chat Completions, Anthropic Messages, Google generateContent, Bedrock Converse and InvokeModel, the OAuth-backed
 codex/xAI/Console flows), the credential-ref surface, endpoint policy, retry/stall handling and the
 honest-identity headers every request carries.
 

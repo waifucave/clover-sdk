@@ -34,7 +34,7 @@ async function drive(config: Partial<RuntimeConfig>, input: Record<string, unkno
 }
 
 test("a matching allow rule runs an escape with NO permission request", async () => {
-  const r = await drive({ allowedTools: ["Bash(gh repo:*)"] }, { command: "gh repo view yanlingLabs/winter", dangerouslyDisableSandbox: true }, { behavior: "deny", message: "unused" });
+  const r = await drive({ allowedTools: ["Bash(gh repo:*)"] }, { command: "gh repo view waifucave/moss", dangerouslyDisableSandbox: true }, { behavior: "deny", message: "unused" });
   expect(r.permissionRequests).toHaveLength(0);
   expect(JSON.stringify(r.toolResults)).not.toContain("denied");
 });

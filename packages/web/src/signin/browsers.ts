@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/util/browsers.ts and src/util/cookies.ts
+// MIT License, Copyright (c) 2026 waifucave. Adapted from video-extract-mcp's src/util/browsers.ts and src/util/cookies.ts
 // (the default-browser lookups, the jar read through yt-dlp's `--cookies-from-browser`); moved from MOSS's sign-in
 // plugin with its choices: which browsers are tried and in what order (at most one that may ask for the Keychain), the
 // one-site jar, and the plain lines.

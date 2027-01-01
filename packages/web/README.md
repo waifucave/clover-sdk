@@ -372,6 +372,6 @@ Pin an exact version and read the CHANGELOG entry before moving it.
 
 ## License
 
-MIT. See [LICENSE](./LICENSE). The media entry's video engine is ported from `yanlingLabs/video-extract-mcp`
+MIT. See [LICENSE](./LICENSE). The media entry's video engine is ported from waifucave's own `video-extract-mcp`
 (MIT); its notice is in [NOTICE](./NOTICE), and the programs a host may run through it are described in
 [THIRD-PARTY.md](./THIRD-PARTY.md).

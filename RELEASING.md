@@ -55,11 +55,11 @@ credential with `actions/setup-node` (`registry-url` + `scope`), and
 
 GitHub Packages binds an npm scope to the account that owns the repository: a workflow's
 `GITHUB_TOKEN` can publish `@<owner>/*` from a repository that `<owner>` owns, and nothing else. This
-repository moved from `yanlingLabs` to `waifucave`, so its packages moved with it: from 0.0.63 they
+repository moved to `waifucave` from the older organisation, so its packages moved with it: from 0.0.63 they
 are `@waifucave/clover-*` (`clover-agent-sdk`, `clover-agent-runtime`, `clover-provider-catalog`,
 `clover-provider-runtime`, `clover-provider-conformance`, `clover-conformance`, `clover-web`, and the
 platform package `clover-agent-sdk-darwin-arm64`), and both publish jobs bind `scope: "@waifucave"`.
-Publishing `@yanlinglabs/*` from here is refused by GitHub Packages, and the npm job, which waits on
+Publishing under the older scope from here is refused by GitHub Packages, and the npm job, which waits on
 it, never runs.
 
 What the owner provides before the first `@waifucave` release:
@@ -72,10 +72,10 @@ What the owner provides before the first `@waifucave` release:
   in the job), since `waifucave` owns the repository. A consumer's `.npmrc` line becomes
   `@waifucave:registry=https://npm.pkg.github.com`.
 
-The `@yanlinglabs/winter-*` versions already published stay where they are; they are Winter's. A fix
-Winter's hand-over release needs ships from a branch of the last `@yanlinglabs` release (`v0.0.62`,
-before the C0 rename), with that branch's own names and scope, from a repository `yanlingLabs` owns (or
-by npm alone, with a token that has publish rights on `@yanlinglabs`); this repository's workflow
+The `winter-*` versions already published under the older scope stay where they are; they are Winter's. A fix
+Winter's hand-over release needs ships from a branch of the last release under it (`v0.0.62`,
+before the C0 rename), with that branch's own names and scope, from a repository the older organisation
+owns (or by npm alone, with a token that has publish rights on that scope); this repository's workflow
 cannot publish it.
 
 ## The darwin-arm64 platform package (P9a-3/P9a-4)
@@ -120,7 +120,7 @@ see that repo's `runtime-sdk/executable.ts` and P9a-8/P9a-9.
 The npm set is **data** (`winter.publish.npm` per manifest), asserted to equal the transitive
 workspace `dependencies` closure of the ROOTS: the wrapper, the runtime (a host that embeds it installs it by name), plus every package flagged
 `winter.publish.harness` (R-7b-5 — the two conformance harnesses, which the out-of-repo router
-package `@yanlinglabs/winter-runtime-sdk` needs as dev dependencies). `winter-provider-runtime` is on
+package `winter-runtime-sdk` needs as dev dependencies). `winter-provider-runtime` is on
 npm by closure, not as a harness: `winter-provider-conformance` imports values from it, and a
 published manifest pins its dependencies at an exact version, so a harness on npm whose dependency is
 absent is an install that 404s.

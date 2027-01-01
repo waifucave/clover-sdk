@@ -26,7 +26,7 @@ HEADER = ROOT / 'packages/runtime/src/guest/linux-compartment.h'
 BASE_FILTER_SHA256 = 'a526940cfb0c3604e17ced12c14b81c7ae33e6d8aec6fcb7dca00b322bc7d5a6'
 
 # The packet builder's native compile-and-link flags, copied LITERALLY (never imported across
-# repositories) from yanlingLabs/winter-runtime-sdk scripts/guest-reader-build/build.py:33
+# repositories) from winter-runtime-sdk scripts/guest-reader-build/build.py:33
 # NATIVE_FLAGS at commit 67dca46abce706e3679648c0114a81aa363a5e17 (branch
 # cowork/reader-report-classifier). build.py compiles and links in ONE invocation with these flags,
 # plus -I<guest source dir> and -MD -MF <depfile>; the Linux gate below does the same.

@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. The order of the languages, the second try and the check that an answer is
+// MIT License, Copyright (c) 2026 waifucave. The order of the languages, the second try and the check that an answer is
 // a captions file at all are adapted from video-extract-mcp's src/resolve/ytdlp.ts.
 //
 // A video's captions as text: which of the tracks yt-dlp lists to read, and every way to one of them before giving up.

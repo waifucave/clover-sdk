@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Ported from video-extract-mcp's src/resolve/wechat.ts.
+// MIT License, Copyright (c) 2026 waifucave. Ported from video-extract-mcp's src/resolve/wechat.ts.
 //
 // CLEAN-ROOM: this resolution was derived from Tencent's own served frontend and authenticated probes. The widely
 // known reference implementation carries a Commons Clause: NEVER consult it when changing this file, and do not open it.

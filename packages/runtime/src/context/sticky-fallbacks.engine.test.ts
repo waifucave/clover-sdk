@@ -173,6 +173,24 @@ describe("WS-24: a refused per-message effort beta is persisted and honoured on 
   const markers = (req: ProviderRequest): number => req.messages.filter((m) => m.role === "system").length;
   const EFFORT_REFUSAL = () => new ProviderTurnError("provider request failed (bad_request): HTTP 400 — output_config.effort requires a model that supports per-turn effort; this model does not", { status: 400, code: "bad_request", retryable: false });
 
+  // AWS's words for it (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html, read 2027-01-01).
+  test("Amazon Bedrock's refusal of a message's effort is read as the same refusal", async () => {
+    const original = console.error;
+    console.error = () => {};
+    try {
+      const live = await drive({
+        identity: { providerId: "bedrock", modelKey: "bedrock/global.anthropic.claude-opus-5-5", family: "bedrock" }, records: [], describe: PER_MESSAGE_ROW, effort: "high", steps: [{ user: "one" }],
+        generate: (req) => {
+          if (markers(req) > 0) throw new ProviderTurnError('provider request failed (bad_request): HTTP 400 — {"message":"messages.0.output_config: Extra inputs are not permitted"}', { status: 400, code: "bad_request", retryable: false });
+          return { kind: "text", text: "ok" };
+        },
+      });
+      expect(live.map(markers)).toEqual([1, 0]);
+    } finally {
+      console.error = original;
+    }
+  });
+
   test("refused live: the record is written under the refusing model, and a resume on that model sends no marker from its first request", async () => {
     const records: ProviderStateRecord[] = [];
     const original = console.error;

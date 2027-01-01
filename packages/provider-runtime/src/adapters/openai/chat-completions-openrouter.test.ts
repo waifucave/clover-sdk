@@ -43,7 +43,7 @@ function body(req: TurnRequest, descriptor = SONNET, anthropicCacheControl = tru
 
 describe("OpenRouter Chat Completions mid-conversation changes", () => {
   test("a content-less update keeps the request effort and prior inputs intact on listed models", () => {
-    for (const model of [SOL, row("openrouter/openai/gpt-6.3-astra"), row("openrouter/anthropic/claude-fable-5.2")]) {
+    for (const model of [SOL, row("openrouter/openai/gpt-6.3-astra")]) {
       const request = (messages: ProviderMessageLike[]) => {
         const req: TurnRequest = { model: model.upstreamId, messages, effort: "high" };
         return buildChatBody(req, resolveReasoning(req, model), model, false, { reasoningParameter: "reasoning-object" });
@@ -57,7 +57,7 @@ describe("OpenRouter Chat Completions mid-conversation changes", () => {
       const wire = after["messages"] as unknown[];
       expect(JSON.stringify(wire.slice(0, 2))).toBe(JSON.stringify(before["messages"]));
       expect(wire.slice(2)).toEqual([{ role: "system", content: "", configuration_update: { reasoning: { effort: "low" } } }, { role: "user", content: "two" }]);
-      if (model.upstreamId.startsWith("anthropic/")) expect(() => request([update("none")])).toThrow(/supported effort/);
+      expect(() => request([update("minimal")])).toThrow(/supported effort/);
     }
     expect(row("openrouter/openai/gpt-6.2-sol-pro").reasoning?.perMessageEffort).toBeUndefined();
     expect(row("openrouter/anthropic/claude-sonnet-5").reasoning?.perMessageEffort).toBeUndefined();
@@ -181,7 +181,7 @@ describe("W7 fix: OpenRouter takes the effort as its unified `reasoning` object"
     const bodies = stubFetchSequence([fixture.turn2, fixture.turn2, fixture.turn2]);
     const adapter = createShippedAdapters(catalog).find((a) => a.id === "winter.openai-chat-completions")!;
     for (const effort of ["medium", "high"] as const) {
-      await foldProviderStream(adapter.streamTurn({ model: "anthropic/claude-sonnet-5.5", effort, messages: [{ role: "user", content: "hi" }] }, testContext({ providerId: "openrouter" })));
+      await foldProviderStream(adapter.streamTurn({ model: SOL.upstreamId, effort, messages: [{ role: "user", content: "hi" }] }, testContext({ providerId: "openrouter" })));
     }
     await foldProviderStream(adapter.streamTurn({ model: "deepseek/deepseek-v4.1-flash", effort: "max", messages: [{ role: "user", content: "hi" }] }, testContext({ providerId: "openrouter" })));
     expect(bodies.map((b) => b["reasoning"])).toEqual([{ effort: "medium" }, { effort: "high" }, { effort: "max" }]);
@@ -191,9 +191,9 @@ describe("W7 fix: OpenRouter takes the effort as its unified `reasoning` object"
   test("no effort, no reasoning object; an effort the row does not list is refused before sending", async () => {
     const bodies = stubFetchSequence([fixture.turn2]);
     const adapter = createShippedAdapters(catalog).find((a) => a.id === "winter.openai-chat-completions")!;
-    await foldProviderStream(adapter.streamTurn({ model: "anthropic/claude-sonnet-5.5", messages: [{ role: "user", content: "hi" }] }, testContext({ providerId: "openrouter" })));
+    await foldProviderStream(adapter.streamTurn({ model: SOL.upstreamId, messages: [{ role: "user", content: "hi" }] }, testContext({ providerId: "openrouter" })));
     expect("reasoning" in bodies[0]!).toBe(false);
-    const refused = await foldProviderStream(adapter.streamTurn({ model: "anthropic/claude-sonnet-5.5", effort: "minimal" as never, messages: [{ role: "user", content: "hi" }] }, testContext({ providerId: "openrouter" }))).catch((e: unknown) => e);
+    const refused = await foldProviderStream(adapter.streamTurn({ model: SOL.upstreamId, effort: "minimal" as never, messages: [{ role: "user", content: "hi" }] }, testContext({ providerId: "openrouter" }))).catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(Error);
     expect(bodies).toHaveLength(1);
   });
@@ -333,7 +333,10 @@ function stubFetchSequence(turns: readonly unknown[][]): Array<Record<string, un
   const original = globalThis.fetch;
   const bodies: Array<Record<string, unknown>> = [];
   let i = 0;
-  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    // OpenRouter's Claude models are asked over its Messages API first (`../openrouter-messages.ts`). What is tested here is
+    // their Chat Completions way, which they take where that API isn't served.
+    if (String(input).endsWith("/messages")) return Response.json({ type: "error", error: { type: "not_found_error", message: "Not found" } }, { status: 404 });
     bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
     const chunks = turns[i++] ?? [];
     const text = chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n";
@@ -345,7 +348,7 @@ function stubFetchSequence(turns: readonly unknown[][]): Array<Record<string, un
   return bodies;
 }
 
-describe("W7 + W1 + W5 end to end: a Claude tool loop through OpenRouter", () => {
+describe("W7 + W1 + W5 end to end: a Claude tool loop through OpenRouter's Chat Completions, where its Messages API isn't served", () => {
   test("turn 2 sends turn 1's reasoning_details back byte for byte, beside the tool call and its result", async () => {
     const registry = createRegistry(catalog);
     for (const adapter of createShippedAdapters(catalog)) registry.register(adapter);

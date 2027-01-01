@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/resolve/index.ts: which resolver an
+// MIT License, Copyright (c) 2026 waifucave. Adapted from video-extract-mcp's src/resolve/index.ts: which resolver an
 // address (or a page) calls for. A plain article calls for none.
 import { WeChatHeadlessResolver } from './wechat.ts';
 

@@ -307,7 +307,7 @@ describe("P7a (D19): a host's own brand reaches every Winter-owned name", () => 
         });
         expect(rendered).toEqual({ "Client-Agent": "acme:9.9.9:https://acme.example/support" });
         expect(rendered["Client-Agent"]).not.toContain("winter");
-        expect(rendered["Client-Agent"]).not.toContain("yanlingLabs");
+        expect(rendered["Client-Agent"]).not.toContain("waifucave");
 
         const ref = { kind: "keychain", account: `codex-oauth:${codexFake.FAKE_ACCOUNT_ID}` } as const;
         const credentials = createMemoryCredentialStore([[ref, { kind: "oauth", accessToken: codexFake.FAKE_ACCESS_TOKEN, refreshToken: codexFake.FAKE_REFRESH_TOKEN, accountId: codexFake.FAKE_ACCOUNT_ID, expiresAt: Date.now() + 3_600_000 }]]);

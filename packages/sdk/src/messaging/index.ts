@@ -5,7 +5,7 @@
 // agree on these shapes and share these rules:
 //
 //   * the Winter runtime, whose in-process reference adapter serves a session's own children;
-//   * `@yanlinglabs/winter-runtime-sdk`, whose RuntimeDirectory composes this same core with TWO
+//   * `winter-runtime-sdk`, whose RuntimeDirectory composes this same core with TWO
 //     `RuntimeMessagingAdapter`s (Winter, official) so a Claude-driven session can resume a Winter
 //     agent and a Winter session can resume a Claude child;
 //   * any host that wires the two together.
