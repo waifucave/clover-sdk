@@ -31588,20 +31588,6 @@
         "observedAt": "2027-01-01T00:00:00Z",
         "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching — Automatic prefix reuse for matching prompts including tools. Retention and routing vary by model generation."
       },
-      "clientToolSearch": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2027-01-01T00:00:00Z",
-        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/tool-search — Azure v1 Responses, GPT-5.4 and later. Client tool_search_call and tool_search_output load function schemas at the tail."
-      },
-      "additionalToolsItem": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2027-01-01T00:00:00Z",
-        "sourceRef": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/tool-search — Azure v1 Responses supports developer additional_tools at the point of introduction."
-      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -125224,13 +125210,6 @@
         "observedAt": "2027-01-01T00:00:00Z",
         "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — Responses uses prompt_cache_key for routing before GPT-5.6 and optional separate accounting thereafter."
       },
-      "promptCaching": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2027-01-01T00:00:00Z",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — Automatic prefix caching on OpenAI Responses."
-      },
       "allowedToolsChoice": {
         "value": true,
         "source": "official-doc",
@@ -126122,13 +126101,6 @@
         "confidence": "declared",
         "observedAt": "2027-01-01T00:00:00Z",
         "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — Responses uses prompt_cache_key for routing before GPT-5.6 and optional separate accounting thereafter."
-      },
-      "promptCaching": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2027-01-01T00:00:00Z",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — Automatic prefix caching on OpenAI Responses."
       },
       "allowedToolsChoice": {
         "value": true,
@@ -127526,20 +127498,6 @@
         "observedAt": "2026-09-25T19:30:00Z",
         "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — the Responses API takes prompt_cache_key: \"Use a stable prompt_cache_key to optimize cache routing for requests that share a reusable prefix\" (pre-GPT-5.6); on GPT-5.6+ routing is automatic and the key is \"optional for separate cache accounting\"."
       },
-      "clientToolSearch": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2026-09-26T00:00:00Z",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/tools-tool-search — \"Only gpt-5.4 and later models support tool_search\" in the Responses API; client execution: {\"type\":\"tool_search\",\"execution\":\"client\",description,parameters}, tool_search_call -> tool_search_output {call_id, execution:\"client\", status, tools}, deferred functions keep defer_loading:true, optionally inside {\"type\":\"namespace\",name,description,tools}. Retrieved 2026-09-26."
-      },
-      "additionalToolsItem": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2027-01-01T00:00:00Z",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/tools-tool-search — Append a developer additional_tools item and preserve its position. Limited here to the documented GPT-5.4+ search family."
-      },
       "allowedToolsChoice": {
         "value": true,
         "source": "official-doc",
@@ -127740,13 +127698,6 @@
         "confidence": "declared",
         "observedAt": "2027-01-01T00:00:00Z",
         "sourceRef": "https://developers.openai.com/api/docs/guides/keep-prefix-unchanged — Responses appends developer messages to update reusable instructions. From GPT-6.2 keep the initial instructions in input too."
-      },
-      "promptCaching": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2027-01-01T00:00:00Z",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — Automatic prefix caching on OpenAI Responses."
       },
       "canonicalModelId": "gpt-5.4-pro",
       "modelFamily": "gpt",
@@ -128314,20 +128265,6 @@
         "observedAt": "2026-09-25T19:30:00Z",
         "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — the Responses API takes prompt_cache_key: \"Use a stable prompt_cache_key to optimize cache routing for requests that share a reusable prefix\" (pre-GPT-5.6); on GPT-5.6+ routing is automatic and the key is \"optional for separate cache accounting\"."
       },
-      "clientToolSearch": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2026-09-26T00:00:00Z",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/tools-tool-search — \"Only gpt-5.4 and later models support tool_search\" in the Responses API; client execution: {\"type\":\"tool_search\",\"execution\":\"client\",description,parameters}, tool_search_call -> tool_search_output {call_id, execution:\"client\", status, tools}, deferred functions keep defer_loading:true, optionally inside {\"type\":\"namespace\",name,description,tools}. Retrieved 2026-09-26."
-      },
-      "additionalToolsItem": {
-        "value": true,
-        "source": "official-doc",
-        "confidence": "declared",
-        "observedAt": "2027-01-01T00:00:00Z",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/tools-tool-search — Append a developer additional_tools item and preserve its position. Limited here to the documented GPT-5.4+ search family."
-      },
       "allowedToolsChoice": {
         "value": true,
         "source": "official-doc",
@@ -128347,7 +128284,21 @@
         "source": "official-doc",
         "confidence": "declared",
         "observedAt": "2027-01-01T00:00:00Z",
-        "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — Automatic prefix caching on OpenAI Responses."
+        "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching — The retention table explicitly includes GPT-5.5 Pro. Its model card states there is no cached input discount."
+      },
+      "promptCache": {
+        "value": {
+          "how": "automatic",
+          "life": {
+            "seconds": 1800,
+            "basis": "typical",
+            "atMostSeconds": 86400
+          }
+        },
+        "source": "official-doc",
+        "sourceRef": "https://developers.openai.com/api/docs/guides/prompt-caching#prompt-cache-retention",
+        "confidence": "declared",
+        "observedAt": "2026-12-26T00:00:00Z"
       },
       "canonicalModelId": "gpt-5.5-pro",
       "modelFamily": "gpt",
