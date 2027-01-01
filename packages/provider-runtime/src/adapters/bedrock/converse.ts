@@ -70,7 +70,8 @@ import { ProviderRequestError, fetchDocument, readRefusalBody } from "../../http
 import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
 import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
-import { bedrockMessagesTransport, forConverse, refusesInvokeModel, takesInvokeModel, thinksOnlyWhenAsked, withMessagesPictures } from "./invoke-model.ts";
+import { elsePlainWire, forPlainWire } from "../second-wire.ts";
+import { bedrockMessagesTransport, refusesInvokeModel, takesInvokeModel, thinksOnlyWhenAsked, withMessagesPictures } from "./invoke-model.ts";
 import { historyRequestError } from "../history-refusal.ts";
 import { ProviderStallError, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
@@ -1094,7 +1095,7 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
   }
 
   const converse = withHistoryRecovery("converse", (req, ctx) => {
-    return streamBedrockTurn(forConverse(req), ctx, { maxBodyBytes, timeoutMs, streamingFor, signedRequest, options });
+    return streamBedrockTurn(forPlainWire(req), ctx, { maxBodyBytes, timeoutMs, streamingFor, signedRequest, options });
   });
   // Its own history recovery comes with it: one per way in, since the two count a conversation's messages differently.
   const messages = createAnthropicMessagesAdapter({
@@ -1138,17 +1139,10 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
       effort = mapped.value as TurnRequest["effort"];
     }
     const asked: TurnRequest = { ...req, messages: withMessagesPictures(req.messages), ...(effort !== undefined ? { effort } : {}), ...(effort !== undefined && req.thinking === undefined && thinksOnlyWhenAsked(descriptor) ? { thinking: { type: "disabled" } } : {}) };
-    let began = false;
-    for await (const event of messages.streamTurn(asked, ctx)) {
-      if (event.type === "error" && !began && refusesInvokeModel(event.error, base.generated)) {
-        converseOnly.add(place);
-        ctx.log({ kind: "provider.request.converse", providerId: ctx.connection.providerId, model: req.model, detail: { status: event.error.status ?? 0 } });
-        yield* converse(req, ctx);
-        return;
-      }
-      if (event.type !== "retry") began = true;
-      yield event;
-    }
+    yield* elsePlainWire(messages.streamTurn(asked, ctx), () => converse(req, ctx), (error) => refusesInvokeModel(error, base.generated), (error) => {
+      converseOnly.add(place);
+      ctx.log({ kind: "provider.request.converse", providerId: ctx.connection.providerId, model: req.model, detail: { status: error.status ?? 0 } });
+    });
   }
 
   return {

@@ -259,7 +259,7 @@ describe("Vercel's gateway", () => {
   // "For Anthropic, you'll need to set `caching: 'auto'`" (https://vercel.com/docs/ai-gateway/models-and-providers/automatic-caching).
   test("is asked to cache what a conversation repeats", async () => {
     expect((await sent("vercel-ai-gateway", "anthropic/claude-sonnet-5"))["providerOptions"]).toEqual({ gateway: { caching: "auto" } });
-    expect((await sent("openrouter", "anthropic/claude-sonnet-5"))["providerOptions"]).toBeUndefined();
+    expect((await sent("openrouter", "openai/gpt-6-sol"))["providerOptions"]).toBeUndefined();
   });
 
   test("its models that don't chat are not offered", async () => {

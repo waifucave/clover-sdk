@@ -35,6 +35,7 @@ import { websocketRowsOf } from "./openai/responses-websocket.ts";
 import { createAzureOpenAIAdapter } from "./openai/azure.ts";
 import { createLocalOpenAIAdapter } from "./openai/local.ts";
 import { createLocalEngineAdapter } from "./openai/local-engine.ts";
+import { withOpenRouterMessages } from "./openrouter-messages.ts";
 
 /**
  * A per-adapter descriptor lookup: the model id (provider-local id, catalog key, or alias) a request
@@ -187,7 +188,11 @@ export function createShippedAdapters(catalog: WinterCatalog): ProviderAdapter[]
     // every provider but `openai` typed rather than resolving DeepSeek/OpenRouter/etc. from the
     // catalog. A caller that skips the runtime's own `connectionForProvider` wiring (any other
     // consumer of `createShippedAdapters`) now reaches the reviewed row instead of a refusal.
-    createChatCompletionsAdapter({ descriptors: lookup("winter.openai-chat-completions"), identityHeaders, conversationHeaders, generatedBaseUrls: generatedBaseUrlsForAdapter(catalog, "winter.openai-chat-completions") }),
+    // 2027-01-01: OpenRouter's Claude models go over its Messages API (`./openrouter-messages.ts`).
+    withOpenRouterMessages(
+      createChatCompletionsAdapter({ descriptors: lookup("winter.openai-chat-completions"), identityHeaders, conversationHeaders, generatedBaseUrls: generatedBaseUrlsForAdapter(catalog, "winter.openai-chat-completions") }),
+      { catalog, descriptors: lookup("winter.openai-chat-completions"), generatedBaseUrls: generatedBaseUrlsForAdapter(catalog, "winter.openai-chat-completions") },
+    ),
     // 2026-12-11: Codex and Azure's preview surface take the Responses WebSocket mode where their rows say so.
     createCodexOauthAdapter({ descriptors: lookup("winter.codex-oauth"), identityHeaders, ...generated(catalog, "winter.codex-oauth"), websocket: { rows: websocketRowsOf(catalog) } }),
     // `winter.xai-oauth` — the chat adapter at xAI's SUBSCRIPTION proxy. `generated(...)` reads the

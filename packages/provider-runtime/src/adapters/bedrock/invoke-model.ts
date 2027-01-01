@@ -17,7 +17,7 @@
 // list) are in it. AWS: the version "must be `bedrock-2023-05-31`", which every model takes. The answer is AWS's event
 // stream, each `chunk` one Messages event (base64).
 import { bedrockUsesInvokeModel, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import type { ContentBlockLike, ProviderContext, ProviderError, ProviderMessageLike, TurnRequest } from "../../types.ts";
+import type { ContentBlockLike, ProviderContext, ProviderError, ProviderMessageLike } from "../../types.ts";
 import type { EndpointPolicy } from "../../endpoint-policy.ts";
 import { ProviderRequestError } from "../../http.ts";
 import { parseSse, type SseEvent } from "../../sse.ts";
@@ -58,12 +58,12 @@ export function bedrockMessagesTransport(deps: InvokeModelDeps, identity: { id: 
         body: { anthropic_version: BEDROCK_ANTHROPIC_VERSION, ...rest },
       };
     },
+    betas: (named, body, descriptor) => [
+      ...named.filter((beta) => beta !== INTERLEAVED_THINKING_BETA || descriptor?.canonicalModelId !== "claude-sonnet-4.5"),
+      ...(body["output_config"] !== undefined && descriptor?.canonicalModelId === "claude-opus-4.5" ? [OPUS_45_EFFORT_BETA] : []),
+    ],
     signed: {
       descriptor: deps.descriptor,
-      betas: (named, body, descriptor) => [
-        ...named.filter((beta) => beta !== INTERLEAVED_THINKING_BETA || descriptor?.canonicalModelId !== "claude-sonnet-4.5"),
-        ...(body["output_config"] !== undefined && descriptor?.canonicalModelId === "claude-opus-4.5" ? [OPUS_45_EFFORT_BETA] : []),
-      ],
       async sign(ctx, policy, url, body) {
         const { headers, secrets } = await deps.sign(ctx, policy, url, new TextEncoder().encode(body));
         return {
@@ -163,49 +163,6 @@ export function refusesInvokeModel(error: ProviderError, ownEndpoint: boolean): 
   // What Amazon API Gateway answers for a route it doesn't have. AWS's own endpoint means the signature by it.
   if (status === 403) return !ownEndpoint && (providerCode === "MissingAuthenticationTokenException" || /missing authentication token/i.test(message));
   return status === 400 && /invalid beta flag|\banthropic_beta\b|\bblock_binding\b/i.test(message);
-}
-
-/**
- * A request composed for InvokeModel, in what Converse can express: the tools the model may call right now and no others,
- * a later instruction as the user text it is for a model without them, the effort in force at the top. The cached
- * beginning is lost; nothing the model was told is. A request with none of it is returned as it is.
- */
-export function forConverse(req: TurnRequest): TurnRequest {
-  if (!req.tools?.some((t) => t.deferLoading === true) && !req.messages.some((m) => m.role === "system")) return req;
-  type Tool = NonNullable<TurnRequest["tools"]>[number];
-  const declared = new Map<string, Tool>((req.tools ?? []).map((t) => [t.name, t]));
-  const callable = new Map<string, Tool>((req.tools ?? []).filter((t) => t.deferLoading !== true).map((t) => [t.name, t]));
-  const load = (names: unknown): void => {
-    if (Array.isArray(names)) for (const name of names) if (typeof name === "string" && declared.has(name)) callable.set(name, declared.get(name)!);
-  };
-  let effort = req.effort;
-  const plain = (content: ContentBlockLike[]): ContentBlockLike[] =>
-    content.flatMap((block): ContentBlockLike[] => {
-      if (block.type === "tool_reference") {
-        load(block.tool_names);
-        load([(block as { tool_name?: unknown }).tool_name]);
-        return [];
-      }
-      if (block.type !== "tool_result") return [block];
-      load(block["loadedTools"]);
-      return [Array.isArray(block.content) ? { ...block, content: plain(block.content) } : block];
-    });
-  const messages: ProviderMessageLike[] = [];
-  for (const message of req.messages) {
-    if (message.role !== "system") {
-      messages.push(typeof message.content === "string" ? message : { ...message, content: plain(message.content) });
-      continue;
-    }
-    if (message.outputConfig !== undefined) effort = message.outputConfig.effort as TurnRequest["effort"];
-    for (const name of message.toolChanges?.remove ?? []) callable.delete(name);
-    for (const added of message.toolChanges?.add ?? []) {
-      if (added.type === "reference") load([added.name]);
-      else callable.set(added.name, { name: added.name, description: added.description, inputSchema: added.inputSchema });
-    }
-    if (message.content.length > 0) messages.push({ role: "user", content: message.content });
-  }
-  const { tools: _tools, effort: _effort, ...rest } = req;
-  return { ...rest, messages, ...(callable.size > 0 ? { tools: [...callable.values()] } : {}), ...(effort !== undefined ? { effort } : {}) };
 }
 
 /** What the Messages dialect calls each picture format Converse's table takes, `image/jpg` included. */

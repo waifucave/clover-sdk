@@ -1,0 +1,80 @@
+// Claude on OpenRouter through its Messages API (`/api/v1/messages`) instead of Chat Completions.
+//
+// WHY, all read 2027-01-01: what keeps the cached beginning of a Claude conversation is on that API. Later instructions and
+// an effort per turn on Opus, Sonnet and Haiku 5.5 ("These Messages API controls work on all three models",
+// https://openrouter.ai/docs/cookbook/evaluate-and-optimize/model-migrations/claude-5-5), tools added and withdrawn on Opus 5
+// and the 5.5 models (https://openrouter.ai/docs/cookbook/evaluate-and-optimize/model-migrations/opus-5), a tool declared but
+// withheld and named by a `tool_reference` (https://openrouter.ai/docs/guides/features/server-tools/tool-search). On Chat
+// Completions a tool that appears goes into `tools`, which Claude reads first of all: everything after it is read anew.
+//
+// NO BETA NAMES: "You do not need to send Anthropic beta headers: OpenRouter detects each feature, attaches the beta, and
+// routes only to providers that support it." The request's fields are those of OpenRouter's own schema
+// (https://openrouter.ai/docs/api/api-reference/anthropic-messages/create-a-message).
+//
+// Every other maker's models stay on Chat Completions. A withheld tool on a model without native support is refused there
+// for an account that isn't admitted yet, and Chat has the effort change for the GPT-6 models already.
+import { openRouterUsesMessages, type WinterCatalog } from "@waifucave/clover-provider-catalog";
+import type { ProviderAdapter, ProviderContext, ProviderError, ProviderEvent, TurnRequest } from "../types.ts";
+import { createAnthropicMessagesAdapter, type AnthropicAdapterOptions, type MessagesTransport } from "./anthropic/messages.ts";
+import { resolveAuth, resolveEndpoint, type OpenAiAdapterOptions } from "./openai/shared.ts";
+import { elsePlainWire, forPlainWire } from "./second-wire.ts";
+
+/** The provider this is for. */
+const OPENROUTER = "openrouter";
+
+export interface OpenRouterMessagesOptions extends Pick<OpenAiAdapterOptions, "descriptors" | "generatedBaseUrls">, Pick<AnthropicAdapterOptions, "retry" | "requestTimeoutMs"> {
+  catalog: WinterCatalog;
+}
+
+function transport(id: string, options: OpenRouterMessagesOptions): MessagesTransport {
+  return {
+    id,
+    version: "1",
+    credentialKinds: ["api-key", "bearer", "oauth"],
+    endpoint(ctx) {
+      const { baseUrl, policy } = resolveEndpoint(ctx, options);
+      return { base: baseUrl, policy };
+    },
+    call: (_ctx, _kind, body) => ({ path: "/messages", body }),
+    authorization: async (ctx) => (await resolveAuth(ctx, "bearer")).headers,
+    betas: () => [],
+  };
+}
+
+/** The Chat Completions adapter, with OpenRouter's Claude models sent over the Messages API. Everything else about a connection stays its own. */
+export function withOpenRouterMessages(chat: ProviderAdapter, options: OpenRouterMessagesOptions): ProviderAdapter {
+  const messages = createAnthropicMessagesAdapter({
+    catalog: options.catalog,
+    transport: transport(chat.id, options),
+    ...(options.retry !== undefined ? { retry: options.retry } : {}),
+    ...(options.requestTimeoutMs !== undefined ? { requestTimeoutMs: options.requestTimeoutMs } : {}),
+  });
+  /** Where the Messages API turned out not to serve a model: an address without it, or an account whose providers don't take what was asked. */
+  const chatOnly = new Set<string>();
+
+  function streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
+    const row = ctx.connection.providerId === OPENROUTER ? options.descriptors?.(req.model, OPENROUTER) : undefined;
+    if (row === undefined || !openRouterUsesMessages(row)) return chat.streamTurn(req, ctx);
+    const place = `${ctx.connection.baseUrl ?? ""}|${row.key}`;
+    const plain = (): AsyncIterable<ProviderEvent> => chat.streamTurn(forPlainWire(req), ctx);
+    if (chatOnly.has(place)) return plain();
+    return elsePlainWire(messages.streamTurn(withoutNone(req), ctx), plain, notServed, (error) => {
+      chatOnly.add(place);
+      ctx.log({ kind: "provider.request.chat", providerId: OPENROUTER, model: req.model, detail: { status: error.status ?? 0 } });
+    });
+  }
+  return { ...chat, streamTurn };
+}
+
+/** `none` is a level of OpenRouter's Chat Completions; the Messages API says it with `thinking` (its `output_config.effort` has five levels, low to max). */
+function withoutNone(req: TurnRequest): TurnRequest {
+  if ((req.effort as string | undefined) !== "none") return req;
+  const { effort: _none, ...rest } = req;
+  return { ...rest, thinking: { type: "disabled" } };
+}
+
+/** No such address here, or no provider behind it that takes what was asked. Anything else Chat Completions would refuse just the same. */
+function notServed({ status, message }: ProviderError): boolean {
+  if (status === 404 || status === 405 || status === 501) return true;
+  return status === 400 && /defer_loading|able to reveal|\bblock_binding\b/i.test(message);
+}

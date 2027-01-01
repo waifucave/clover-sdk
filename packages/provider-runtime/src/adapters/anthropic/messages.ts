@@ -178,6 +178,8 @@ export interface MessagesTransport {
   call(ctx: ProviderContext, kind: "messages" | "count_tokens", body: Record<string, unknown>): { path: string; body: Record<string, unknown> };
   /** The sign-in. Nothing else authenticates a transport's request, and `anthropic-version` isn't sent as a header. */
   authorization?(ctx: ProviderContext): Promise<Record<string, string>>;
+  /** The betas a request's body needs, as this platform has them: one it doesn't list for the model left out, its own added, none where it adds them itself. */
+  betas?(named: string[], body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): string[];
   /** Amazon Bedrock: every try signs its own address and bytes, the betas are in the body, and the answer comes in AWS's framing. */
   signed?: SignedTransport;
   readonly credentialKinds: readonly CredentialMaterial["kind"][];
@@ -187,8 +189,6 @@ export interface MessagesTransport {
 export interface SignedTransport {
   /** The row of a request's model, from the adapter that owns the connection. */
   descriptor(model: string, providerId: string): WinterModelDescriptor | undefined;
-  /** The betas this request's body needs, as this platform has them: one it doesn't list for the model left out, its own added. They go into the body's `anthropic_beta`. */
-  betas(named: string[], body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): string[];
   /** ALL headers of this one try, and how a refusal of it is read (a credential it carried never reaches a message). */
   sign(ctx: ProviderContext, policy: EndpointPolicy, url: string, body: string): Promise<{ headers: Record<string, string>; refusal(status: number, headers: Headers, text: string): ProviderError }>;
   /** The answer as the protocol's events. */
@@ -2037,7 +2037,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
       },
       parts,
     );
-    const body = hostMessagesBody(ctx.connection.providerId, built);
+    const body = hostMessagesBody(ctx.connection.providerId, built, req.cacheGroup ?? req.cacheKey);
     const headers = await headersFor(req, ctx, endpoint, body, descriptor);
     // 2026-12-10: message threads where the provider row asks for them and the page lists the model.
     // The thread's own body and headers are derived from THIS body and these headers at send time
@@ -2072,11 +2072,11 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
 
   /** The request's headers, from its body: re-built when a faster mode's fallback takes the mode (and its beta) out. */
   async function headersFor(req: TurnRequest, ctx: ProviderContext, endpoint: Endpoint, body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): Promise<Record<string, string>> {
-    const betas = [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)];
+    const derived = [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)].filter((b): b is string => b !== undefined);
+    const betas = transport?.betas === undefined ? derived : transport.betas(derived, body, descriptor);
     if (signed !== undefined) {
       // Its headers are made with the signature, for each try. What is decided here are the betas, which this platform reads in the body.
-      const names = signed.betas([...new Set([...(opts.betas ?? []), ...betas].filter((b): b is string => b !== undefined))], body, descriptor);
-      if (names.length > 0) body["anthropic_beta"] = names;
+      if (betas.length > 0) body["anthropic_beta"] = [...new Set(betas)];
       return {};
     }
     return buildHeaders(ctx, betas, endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
