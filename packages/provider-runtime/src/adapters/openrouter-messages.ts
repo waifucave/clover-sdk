@@ -15,6 +15,7 @@
 // for an account that isn't admitted yet, and Chat has the effort change for the GPT-6 models already.
 import { openRouterUsesMessages, type WinterCatalog } from "@waifucave/clover-provider-catalog";
 import type { ProviderAdapter, ProviderContext, ProviderError, ProviderEvent, TurnRequest } from "../types.ts";
+import { ProviderRequestError } from "../http.ts";
 import { createAnthropicMessagesAdapter, type AnthropicAdapterOptions, type MessagesTransport } from "./anthropic/messages.ts";
 import { resolveAuth, resolveEndpoint, type OpenAiAdapterOptions } from "./openai/shared.ts";
 import { elsePlainWire, forPlainWire } from "./second-wire.ts";
@@ -36,7 +37,12 @@ function transport(id: string, options: OpenRouterMessagesOptions): MessagesTran
       return { base: baseUrl, policy };
     },
     call: (_ctx, _kind, body) => ({ path: "/messages", body }),
-    authorization: async (ctx) => (await resolveAuth(ctx, "bearer")).headers,
+    async authorization(ctx) {
+      const { headers, material } = await resolveAuth(ctx, "bearer");
+      // As on Chat Completions: no key is said at once, not sent to be refused.
+      if (material === null && !resolveEndpoint(ctx, options).policy.local) throw new ProviderRequestError({ code: "capability", message: `no credential is configured for provider "${ctx.connection.providerId}"`, retryable: false });
+      return headers;
+    },
     betas: () => [],
   };
 }

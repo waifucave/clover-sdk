@@ -137,6 +137,13 @@ describe("a request over the Messages API", () => {
   });
 });
 
+test("without a key nothing is sent, and the person is told so", async () => {
+  const sent = stub(either);
+  const ctx = context();
+  expect(failure(await turn({}, shipped(), { ...ctx, credentials: { ...ctx.credentials, get: async () => null } }))).toMatchObject({ code: "capability", message: expect.stringContaining("no credential is configured") });
+  expect(sent).toEqual([]);
+});
+
 describe("where the Messages API doesn't serve it", () => {
   const later: Partial<TurnRequest> = {
     effort: "high",
