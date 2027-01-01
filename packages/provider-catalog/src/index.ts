@@ -157,3 +157,6 @@ export type { ImageAreaPrice, ImageFormat, ImageModelDescriptor, ImagePrice, Ima
 // Decision models (2026-12-29), a list of its own likewise.
 export { DECISION_MODELS, DECISION_ONLY_PROVIDERS, decisionModelEnded, decisionModelsOf, decisionPriceAt } from "./decision.ts";
 export type { DecisionInput, DecisionModelDescriptor, DecisionPrice, DecisionProtocol } from "./decision.ts";
+
+export type { SpecialtyFamily, SpecialtyIdentity, SpecialtyKind } from "./specialty.ts";
+export { specialtyAlternatives, specialtyFamiliesOf, specialtyModelsOfFamily, type SpecialtyModel } from "./specialty-families.ts";

@@ -3,6 +3,7 @@
 //
 // Every fact is from the provider's own pages (`sources`), read on `readOn`. What a provider doesn't state is left out here, never guessed. A row says that the
 // provider documents it; no row has been run against a real account by this repository unless its `$comment` says so.
+import { stampSpecialty, type SpecialtyIdentity, specialtyIdentity } from "./specialty.ts";
 
 /** A price, per hour of sound. `from`: the first day it holds (ISO date, UTC); the first entry of a list holds from the start. */
 export interface SpeechPrice {
@@ -10,7 +11,7 @@ export interface SpeechPrice {
   from?: string;
 }
 
-export interface SpeechModelDescriptor {
+export interface SpeechModelDescriptor extends Partial<SpecialtyIdentity> {
   /** `<provider>/<upstream id>`. */
   id: string;
   /** The provider a person connects: a `providers.json` id, except `fish-audio`, which has no language model and so no row there. */
@@ -32,7 +33,7 @@ export interface SpeechModelDescriptor {
    * The provider's own way to write down sound as it is spoken, with words that appear while speaking. `built`: whether this package speaks it.
    * Absent: the provider documents none for this model.
    */
-  live?: {
+  live?: Partial<SpecialtyIdentity> & {
     upstreamId: string;
     price: readonly SpeechPrice[];
     estimated?: true;
@@ -50,7 +51,7 @@ export interface SpeechModelDescriptor {
 
 const READ = "2026-12-23";
 
-export const SPEECH_MODELS: readonly SpeechModelDescriptor[] = [
+export const SPEECH_MODELS: readonly (SpeechModelDescriptor & SpecialtyIdentity)[] = stampSpecialty<SpeechModelDescriptor>("speech", [
   {
     id: "openai/gpt-transcribe", provider: "openai", upstreamId: "gpt-transcribe", displayName: "GPT Transcribe",
     endpoint: "https://api.openai.com/v1", authKinds: ["api-key"],
@@ -111,10 +112,12 @@ export const SPEECH_MODELS: readonly SpeechModelDescriptor[] = [
     readOn: READ,
     $comment: "One of about forty its public list names; the others answer the same call. A request upstream ends after 60 seconds. Its live sound is an alpha for other models, each with that maker's own protocol, so this model has none.",
   },
-];
+]).map((row) => row.live === undefined ? row : {
+  ...row, live: { ...row.live, ...specialtyIdentity("speech", row.provider, row.live.upstreamId) },
+});
 
 /** The speech models of one connected provider. */
-export function speechModelsOf(provider: string): readonly SpeechModelDescriptor[] {
+export function speechModelsOf(provider: string): readonly (SpeechModelDescriptor & SpecialtyIdentity)[] {
   return SPEECH_MODELS.filter((m) => m.provider === provider);
 }
 

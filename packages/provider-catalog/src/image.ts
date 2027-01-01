@@ -6,6 +6,7 @@
 // Ideogram's 4.6 and 4.5 references, Stability's release notes, and Google's and OpenAI's pages for what a row here says of transparency, 2.5 Flash Image's
 // price, 3.1 Flash Image's end and a refused prompt; on 2026-12-30, OpenAI's table of what one picture takes ("Calculating costs"). What the maker doesn't state, or states in two ways, is left out here, never guessed. No row has been run
 // against a real account by this repository.
+import { stampSpecialty, type SpecialtyIdentity } from "./specialty.ts";
 
 /** How a request is made and answered: the provider's own call. */
 export type ImageProtocol =
@@ -62,7 +63,7 @@ export interface ImageSizes {
   custom?: { multipleOf?: number; minEdge?: number; maxEdge?: number; minPixels?: number; maxPixels?: number; /** The longer side over the shorter one. */ maxRatio?: number };
 }
 
-export interface ImageModelDescriptor {
+export interface ImageModelDescriptor extends Partial<SpecialtyIdentity> {
   /** `<provider>/<upstream id>`. */
   id: string;
   /** The provider a person connects: a `providers.json` id, except those of `IMAGE_ONLY_PROVIDERS`, which have no language model and so no row there. */
@@ -182,7 +183,7 @@ const IDEOGRAM = {
 
 // Stability AI has no row: it retired its image API on 10 December 2026 (https://docs.stability.ai/release-notes).
 
-export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
+export const IMAGE_MODELS = stampSpecialty<ImageModelDescriptor>("image", [
   { ...OPENAI, id: "openai/gpt-image-2.6-sunburst", upstreamId: "gpt-image-2.6-sunburst", displayName: "GPT Image 2.6 Sunburst", qualities: OPENAI_QUALITIES, price: openaiPrices(OPENAI_2_6), sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
   { ...OPENAI, id: "openai/gpt-image-2.6-flare", upstreamId: "gpt-image-2.6-flare", displayName: "GPT Image 2.6 Flare", qualities: OPENAI_QUALITIES, price: openaiPrices(OPENAI_2_6), sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.6-flare", ...OPENAI_PAGES], $comment: OPENAI_NOTE },
   { ...OPENAI, id: "openai/gpt-image-2.5-sunburst", upstreamId: "gpt-image-2.5-sunburst", displayName: "GPT Image 2.5 Sunburst", qualities: OPENAI_QUALITIES, price: openaiPrices(OPENAI_2_5), sources: ["https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst", ...OPENAI_PAGES], $comment: `${OPENAI_NOTE} Above 2560x1440 its sizes are experimental.` },
@@ -281,10 +282,10 @@ export const IMAGE_MODELS: readonly ImageModelDescriptor[] = [
     ...IDEOGRAM, id: "ideogram/ideogram-4-5", upstreamId: "ideogram-4-5", displayName: "Ideogram 4.5", takes: { images: 5, mask: true }, transparent: true, maxPromptChars: 10_000, sizes: {}, qualities: ["low", "medium", "high"], price: [{ usd: 0.03, quality: "low" }, { usd: 0.06, quality: "medium" }, { usd: 0.1, quality: "high" }],
     sources: ["https://developer.ideogram.ai/v2/api-reference/images/generate/ideogram-4-5", ...IDEOGRAM.sources], $comment: "With a mask it takes at most three pictures beside the one that is edited. A size is one of its presets from 1K to 2K, of which only some were seen. It has a very low quality too, whose price wasn't found.",
   },
-];
+]);
 
 /** The image models of one connected provider. */
-export function imageModelsOf(provider: string): readonly ImageModelDescriptor[] {
+export function imageModelsOf(provider: string): readonly (ImageModelDescriptor & SpecialtyIdentity)[] {
   return IMAGE_MODELS.filter((m) => m.provider === provider);
 }
 

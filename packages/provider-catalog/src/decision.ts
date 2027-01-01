@@ -4,6 +4,7 @@
 // Every fact is the maker's own, or the host's own for a model it serves: from its documentation pages (`sources`) as a web search quoted them on `readOn`. No
 // page was opened itself. What a page doesn't state, or states in two ways, is left out here, never guessed. No row has been run against a real account by this
 // repository.
+import { stampSpecialty, type SpecialtyIdentity } from "./specialty.ts";
 
 /** How a request is made and answered. */
 export type DecisionProtocol =
@@ -23,15 +24,13 @@ export interface DecisionPrice {
   from?: string;
 }
 
-export interface DecisionModelDescriptor {
+export interface DecisionModelDescriptor extends Partial<SpecialtyIdentity> {
   /** `<provider>/<upstream id>`. */
   id: string;
   /** The provider a person connects: a `providers.json` id, except those of `DECISION_ONLY_PROVIDERS`. */
   provider: string;
   upstreamId: string;
   displayName: string;
-  /** Who made it, where that isn't the provider. */
-  maker?: string;
   /** Absent: the address is the account's own, and `ownAddress` says what it looks like. */
   endpoint?: string;
   ownAddress?: string;
@@ -124,19 +123,19 @@ const OPENROUTER_PAGES = ["https://openrouter.ai/docs/guides/features/decisions-
 const OPENROUTER_NOTE = "One of those its public list names (GET /api/v1/models?output_modalities=decisions). A question can be refused by itself.";
 
 const STRANDS = {
-  ...ALL, provider: "strands-decider", maker: "Strands Agents (AWS)", endpoint: "http://127.0.0.1:8000", path: "/v1/systemone", protocol: "system-one", authKinds: ["none"], inputs: ["text", "image"], price: [],
+  ...ALL, provider: "strands-decider", endpoint: "http://127.0.0.1:8000", path: "/v1/systemone", protocol: "system-one", authKinds: ["none"], inputs: ["text", "image"], price: [],
   sources: ["https://strandsagents.com/docs/labs/strands-decider/deployment/local/", "https://strandsagents.com/docs/labs/strands-decider/inference/", "https://strandsagents.com/blog/introducing-strands-decider-v2/"],
 } as const satisfies Partial<DecisionModelDescriptor>;
 const STRANDS_NOTE = "Open weights (Apache 2.0) on the person's own machine: `strands-decider serve` with the model and `--port 8000`, as its pages show it. It has no sign-in and listens to this machine alone. No page says that Bedrock serves it.";
 
-export const DECISION_MODELS: readonly DecisionModelDescriptor[] = [
+export const DECISION_MODELS = stampSpecialty<DecisionModelDescriptor>("decision", [
   {
     ...LUNA, id: "openai/gpt-6-luna", provider: "openai", displayName: "GPT-6 Luna", endpoint: "https://api.openai.com", path: "/v1/decisions", keyHeader: "authorization", maxInputTokens: 922_000,
     sources: ["https://developers.openai.com/api/docs/guides/decisions", "https://developers.openai.com/api/reference/resources/decisions/methods/create/", "https://developers.openai.com/api/docs/models/gpt-6-luna", "https://community.openai.com/t/decisions-api-is-now-available-in-public-beta/1403877"],
     $comment: `${LUNA_NOTE} That only what is read is billed is from OpenAI's announcement in its forum; its price page names the price of what is read, and twice that for a request over 272,000 tokens.`,
   },
   {
-    ...LUNA, id: "azure-openai/gpt-6-luna", provider: "azure-openai", maker: "OpenAI", displayName: "GPT-6 Luna on Azure", ownAddress: "https://<resource>.openai.azure.com", path: "/openai/v1/decisions", keyHeader: "api-key", deployed: true,
+    ...LUNA, id: "azure-openai/gpt-6-luna", provider: "azure-openai", displayName: "GPT-6 Luna on Azure", ownAddress: "https://<resource>.openai.azure.com", path: "/openai/v1/decisions", keyHeader: "api-key", deployed: true,
     sources: ["https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/decisions", "https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/azure-openai-decisions-api-now-generally-available-in-microsoft-foundry/4567265"],
     $comment: `${LUNA_NOTE} The price is the one for global deployments.`,
   },
@@ -180,26 +179,26 @@ export const DECISION_MODELS: readonly DecisionModelDescriptor[] = [
     ...CLOUDFLARE, id: "cloudflare-workers-ai/@cf/cloudflare/clef-omni", upstreamId: "@cf/cloudflare/clef-omni", requestName: "clef-omni", displayName: "Clef Omni", path: "/ai/run/@cf/cloudflare/clef-omni", inputs: ["text", "image", "audio", "video"], price: [{ usdPerMillion: 0.15 }],
     sources: ["https://developers.cloudflare.com/workers-ai/models/clef-omni/", ...CLOUDFLARE_PAGES], $comment: "Open weights.",
   },
-  { ...DEEPINFRA, id: "deepinfra/Cloudflare/clef", upstreamId: "Cloudflare/clef", maker: "Cloudflare", displayName: "Clef on DeepInfra", inputs: ["text", "image"], price: [{ usdPerMillion: 0.24 }], sources: ["https://deepinfra.com/Cloudflare/clef", ...DEEPINFRA_PAGES] },
-  { ...DEEPINFRA, id: "deepinfra/Cloudflare/clef-flash", upstreamId: "Cloudflare/clef-flash", maker: "Cloudflare", displayName: "Clef Flash on DeepInfra", inputs: ["text", "image"], price: [{ usdPerMillion: 0.038 }], sources: ["https://deepinfra.com/Cloudflare/clef-flash", ...DEEPINFRA_PAGES], $comment: "Its page calls the price a reduced one and names no day it ends." },
+  { ...DEEPINFRA, id: "deepinfra/Cloudflare/clef", upstreamId: "Cloudflare/clef", displayName: "Clef on DeepInfra", inputs: ["text", "image"], price: [{ usdPerMillion: 0.24 }], sources: ["https://deepinfra.com/Cloudflare/clef", ...DEEPINFRA_PAGES] },
+  { ...DEEPINFRA, id: "deepinfra/Cloudflare/clef-flash", upstreamId: "Cloudflare/clef-flash", displayName: "Clef Flash on DeepInfra", inputs: ["text", "image"], price: [{ usdPerMillion: 0.038 }], sources: ["https://deepinfra.com/Cloudflare/clef-flash", ...DEEPINFRA_PAGES], $comment: "Its page calls the price a reduced one and names no day it ends." },
   {
-    ...DEEPINFRA, id: "deepinfra/nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4", upstreamId: "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4", maker: "NVIDIA", displayName: "Nemotron 3.5 Decision 8B on DeepInfra", inputs: ["text"], price: [{ usdPerMillion: 0.042 }],
+    ...DEEPINFRA, id: "deepinfra/nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4", upstreamId: "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4", displayName: "Nemotron 3.5 Decision 8B on DeepInfra", inputs: ["text"], price: [{ usdPerMillion: 0.042 }],
     sources: ["https://deepinfra.com/nvidia/NVIDIA-Nemotron-3.5-Decision-8B-NVFP4/api", "https://deepinfra.com/blog/nvidia-nemotron-3-5-decision-release", ...DEEPINFRA_PAGES],
   },
   {
-    ...DEEPINFRA, id: "deepinfra/nace-ai/drex-max-v2", upstreamId: "nace-ai/drex-max-v2", maker: "Nace.AI", displayName: "Drex Max v2 on DeepInfra", inputs: ["text", "image"], maxInputTokens: 262_144, price: [{ usdPerMillion: 0.06 }],
+    ...DEEPINFRA, id: "deepinfra/nace-ai/drex-max-v2", upstreamId: "nace-ai/drex-max-v2", displayName: "Drex Max v2 on DeepInfra", inputs: ["text", "image"], maxInputTokens: 262_144, price: [{ usdPerMillion: 0.06 }],
     sources: ["https://deepinfra.com/nace-ai/drex-max-v2", "https://console.nace.ai/docs/drex/reference/models", ...DEEPINFRA_PAGES],
   },
   {
-    ...ALL, id: "azure-ai/Microsoft-Decision-1.1", provider: "azure-ai", upstreamId: "Microsoft-Decision-1.1", maker: "Microsoft", displayName: "Microsoft Decision 1.1", ownAddress: "https://<resource>.services.ai.azure.com", path: "/providers/microsoft/v1/systemone", protocol: "system-one",
+    ...ALL, id: "azure-ai/Microsoft-Decision-1.1", provider: "azure-ai", upstreamId: "Microsoft-Decision-1.1", displayName: "Microsoft Decision 1.1", ownAddress: "https://<resource>.services.ai.azure.com", path: "/providers/microsoft/v1/systemone", protocol: "system-one",
     authKinds: ["api-key"], keyHeader: "api-key", deployed: true, inputs: ["text", "image"], maxImages: 8, maxInputTokens: 32_767, price: [{ usdPerMillion: 0.042 }],
     sources: ["https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision", "https://ai.azure.com/catalog/models/Microsoft-Decision-1.1", "https://techcommunity.microsoft.com/blog/azure-ai-foundry-blog/introducing-microsoft-decision-1-1-build-faster-more-efficient-ai-applications-w/4573877"],
     $comment: "The price is the one for global deployments: 0.046 USD in the US zone, 0.05 in the EU's and APAC's. Microsoft says it isn't deterministic: a close answer can differ the next time. The address is the resource's endpoint as its deployment page shows it.",
   },
-  { ...OPENROUTER, id: "openrouter/typesafe/jev-1.16", upstreamId: "typesafe/jev-1.16", maker: "TypeSafe AI", displayName: "Jev 1.16 on OpenRouter", inputs: ["text", "image"], price: [], sources: ["https://openrouter.ai/typesafe/jev-1.16", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
-  { ...OPENROUTER, id: "openrouter/liquid/d1.3", upstreamId: "liquid/d1.3", maker: "Liquid AI", displayName: "d1.3 on OpenRouter", inputs: ["text", "image", "audio"], price: [], sources: ["https://openrouter.ai/liquid/d1.3/llms.txt", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
+  { ...OPENROUTER, id: "openrouter/typesafe/jev-1.16", upstreamId: "typesafe/jev-1.16", displayName: "Jev 1.16 on OpenRouter", inputs: ["text", "image"], price: [], sources: ["https://openrouter.ai/typesafe/jev-1.16", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
+  { ...OPENROUTER, id: "openrouter/liquid/d1.3", upstreamId: "liquid/d1.3", displayName: "d1.3 on OpenRouter", inputs: ["text", "image", "audio"], price: [], sources: ["https://openrouter.ai/liquid/d1.3/llms.txt", ...OPENROUTER_PAGES], $comment: OPENROUTER_NOTE },
   {
-    ...ALL, id: "llama-cpp/d1-2B", provider: "llama-cpp", upstreamId: "d1-2B", maker: "Liquid AI", displayName: "d1 2B on llama.cpp", endpoint: "http://127.0.0.1:8080", path: "/v1/systemone", protocol: "system-one", authKinds: ["none"], deployed: true, inputs: ["text", "image", "video"], price: [],
+    ...ALL, id: "llama-cpp/d1-2B", provider: "llama-cpp", upstreamId: "d1-2B", displayName: "d1 2B on llama.cpp", endpoint: "http://127.0.0.1:8080", path: "/v1/systemone", protocol: "system-one", authKinds: ["none"], deployed: true, inputs: ["text", "image", "video"], price: [],
     sources: ["https://docs.liquid.ai/lfm/models/d1-2b", "https://huggingface.co/blog/ggml-org/decision-models-in-llamacpp", "https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md"],
     $comment: "Open weights (LFM Open License) on the person's own machine. llama.cpp's server answers for the other decision models it reads (Clef and more) at the same address.",
   },
@@ -209,9 +208,9 @@ export const DECISION_MODELS: readonly DecisionModelDescriptor[] = [
     ...STRANDS, id: "strands-decider/StrandsAgents/strands-decider-31B-gemma4-v2-2611", upstreamId: "StrandsAgents/strands-decider-31B-gemma4-v2-2611", displayName: "Strands Decider v2 31B", maxQuestionTokens: 32_768,
     sources: [...STRANDS.sources, "https://huggingface.co/StrandsAgents/strands-decider-31B-gemma4-v2-2611"], $comment: STRANDS_NOTE,
   },
-];
+]);
 
-export const decisionModelsOf = (provider: string): DecisionModelDescriptor[] => DECISION_MODELS.filter((m) => m.provider === provider);
+export const decisionModelsOf = (provider: string): (DecisionModelDescriptor & SpecialtyIdentity)[] => DECISION_MODELS.filter((m) => m.provider === provider);
 export const decisionModelEnded = (m: Pick<DecisionModelDescriptor, "endsOn">, at: Date = new Date()): boolean => m.endsOn !== undefined && at.toISOString().slice(0, 10) >= m.endsOn;
 /** US dollars per million tokens read, on that day; none where it isn't stated. */
 export function decisionPriceAt(m: Pick<DecisionModelDescriptor, "price">, at: Date): number | undefined {
