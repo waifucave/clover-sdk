@@ -52,6 +52,9 @@ multiple of the input price), `minPrefixTokens`, and announced `changes` with th
 stated by the maker. Read it through `promptCacheLifeOf(row, { upToSeconds?, at? })`, which always gives a time to reckon with
 and says in `stated` whether it is the maker's.
 
+**Families for decision, image and audio models.** See the [family table and picker example](SPECIALTY-FAMILIES.md).
+The five lists keep their own order, provider ids and request spellings. Only the family helpers group versions and routes.
+
 **Image generation.** `IMAGE_MODELS` is a list of its own, as `SPEECH_MODELS`, `VOICE_MODELS` and `CONVERSATION_MODELS` are: no session's model picker shows
 it, and `catalog.json` doesn't hold it. It is written by hand in `src/image.ts`, a row per provider and model:
 
