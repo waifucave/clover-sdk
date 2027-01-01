@@ -277,11 +277,11 @@ describe("where InvokeModel isn't served", () => {
     }
   });
 
-  test("a refused effort, and a signature that isn't valid, are for the engine to mend: no other way is asked", async () => {
-    for (const message of ["messages.0.output_config: Extra inputs are not permitted", "messages.1.content.0: Invalid `signature` in `thinking` block. Set `block_binding` to drop such blocks."]) {
+  test("a refused effort is the engine's to leave out, and a signature that isn't valid is mended on the same way: Converse is asked for neither", async () => {
+    for (const [message, asked] of [["messages.0.output_config: Extra inputs are not permitted", 1], ["messages.1.content.0: Invalid `signature` in `thinking` block. Set `block_binding` to drop such blocks.", 2]] as const) {
       const sent = stub((one) => (one.url.endsWith("/converse-stream") ? converseHello() : refusal(400, "ValidationException", message)));
       expect([message, failure(await turn({ effort: "high", tools: [tool("Read"), tool("ToolSearch"), tool("Late", true), tool("Third", true)], messages: conversation }))]).toMatchObject([message, { status: 400, message: expect.stringContaining(message.slice(0, 20)) }]);
-      expect([message, sent.map(way)]).toEqual([message, ["invoke-with-response-stream"]]);
+      expect([message, sent.map(way)]).toEqual([message, Array.from({ length: asked }, () => "invoke-with-response-stream")]);
     }
   });
 
