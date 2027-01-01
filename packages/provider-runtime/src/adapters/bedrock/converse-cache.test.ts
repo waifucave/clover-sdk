@@ -48,7 +48,7 @@ describe("Claude on Bedrock", () => {
     expect(body.system).toEqual([{ text: "Rules." }, HOUR, { text: "This bot." }, HOUR, { text: "Now." }]);
     expect(body.messages[0]!.content.at(-1)).toEqual(HOUR);
     expect(() => buildConverseBody(ask({ messageCacheTtl: { rolling: "1h" } }), OPUS, undefined)).toThrow();
-    expect(promptCacheLifeOf(OPUS, { upToSeconds: 3600 })).toMatchObject({ lifeSeconds: 3600, asked: { id: "1h", by: "cachePoint.ttl" } });
+    expect(promptCacheLifeOf(OPUS, { upToSeconds: 3600 })).toMatchObject({ lifeSeconds: 3600, asked: { id: "1h", by: "cache_control.ttl" } });
   });
 
   test("every current Claude row is marked; a Nova model, a row without the evidence and a request without the cache layout are sent as before", () => {

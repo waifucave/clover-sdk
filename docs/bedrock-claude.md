@@ -1,6 +1,29 @@
 # Claude on Amazon Bedrock
 
-Checked on 26 December 2026 for the SDK's Converse and ConverseStream adapter.
+Models and prices checked on 26 December 2026, the two APIs on 1 January 2027.
+
+## Which API is used
+
+Claude Haiku 4.5, Opus 4.5, Sonnet 4.5 and every later model in the table go through `InvokeModelWithResponseStream`, whose
+body is Anthropic's Messages format. Only that API keeps the cached beginning of a conversation when something changes in the
+middle of it:
+
+| What changes | Models | Page |
+|---|---|---|
+| A tool is declared but withheld until it is needed | all of them | [AWS, tool use](https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html) |
+| A tool appears or goes | Opus 4.8, 5, 5.5 and 5.6, Sonnet 5.5 and 5.6, Fable, Mythos | the same page and [Anthropic](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages) |
+| A later instruction | the same and Haiku 5.5 | the same Anthropic page |
+| The effort | Opus 5.5 and 5.6, Sonnet 5.6, Fable 5.1 and 5.2, Mythos 5.2 | [AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html) and [Anthropic](https://platform.claude.com/docs/en/build-with-claude/effort-per-message) |
+
+Where the two pages disagree the feature is off: a tool's definition in the middle of a conversation (Anthropic's page leaves
+Bedrock out), later instructions on Sonnet 5, tool changes on Haiku 5.5, and effort changes on Mythos 5.1, Sonnet 5.5 and Haiku 5.5.
+
+Opus 4.1, older models, models that aren't in the catalog (an ARN for instance) and every other maker's models go through
+Converse. So does a place that doesn't serve InvokeModel, such as a gateway made for Converse: the turn that finds out is sent
+again through Converse, and the later ones go there at once. IAM asks for the same permission,
+`bedrock:InvokeModelWithResponseStream`, for [both](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html).
+
+## Models and Regions
 
 Choose a source Region on the connection. For a profile, join a prefix, a dot, `anthropic.claude-` and the ID ending below.
 For example, `bedrock/eu.anthropic.claude-sonnet-5-5` uses the EU profile. For global routing use

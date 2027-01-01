@@ -92401,6 +92401,13 @@
           "observedAt": "2026-12-26T00:00:00Z"
         }
       },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
       "promptCaching": {
         "value": true,
         "source": "official-doc",
@@ -92488,9 +92495,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -92509,6 +92516,13 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-6.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -92603,9 +92617,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -92624,6 +92638,13 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-7.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -92722,9 +92743,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2026-12-23), Using adaptive thinking with the Converse API: \"add the effort field inside a separate output_config object in additionalModelRequestFields\".",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-23T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "replayScope": {
           "value": "all-turns",
@@ -92741,7 +92762,48 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html (read 2026-12-23): \"If you pass a reasoning block back to the API in a multi-turn conversation, include the text and its signature unmodified.\" Narrow: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html: \"Thinking blocks are bound to the model and the conversation prefix that produced them.\"",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html (read 2027-01-01), \"The block_binding request object (beta)\" and its model list: a block that fails the prefix check is dropped with `prefix_mismatch_behavior: \"drop_block\"` instead of refusing the request",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Setting effort per turn (beta)\", and https://platform.claude.com/docs/en/build-with-claude/effort-per-message, availability on Amazon Bedrock (bedrock-runtime): both list this model. AWS also lists Mythos 5.1, Sonnet 5.5 and Haiku 5.5, which Anthropic's list for this endpoint leaves out: those rows have none.",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-6.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -92840,9 +92902,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2026-12-23), Using adaptive thinking with the Converse API: \"add the effort field inside a separate output_config object in additionalModelRequestFields\".",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-23T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "replayScope": {
           "value": "all-turns",
@@ -92859,7 +92921,48 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html (read 2026-12-23): \"If you pass a reasoning block back to the API in a multi-turn conversation, include the text and its signature unmodified.\" Narrow: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html: \"Thinking blocks are bound to the model and the conversation prefix that produced them.\"",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html (read 2027-01-01), \"The block_binding request object (beta)\" and its model list: a block that fails the prefix check is dropped with `prefix_mismatch_behavior: \"drop_block\"` instead of refusing the request",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Setting effort per turn (beta)\", and https://platform.claude.com/docs/en/build-with-claude/effort-per-message, availability on Amazon Bedrock (bedrock-runtime): both list this model. AWS also lists Mythos 5.1, Sonnet 5.5 and Haiku 5.5, which Anthropic's list for this endpoint leaves out: those rows have none.",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-6.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -92958,9 +93061,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2026-12-23), Using adaptive thinking with the Converse API: \"add the effort field inside a separate output_config object in additionalModelRequestFields\".",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-23T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "replayScope": {
           "value": "all-turns",
@@ -92977,7 +93080,48 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html (read 2026-12-23): \"If you pass a reasoning block back to the API in a multi-turn conversation, include the text and its signature unmodified.\" Narrow: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html: \"Thinking blocks are bound to the model and the conversation prefix that produced them.\"",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html (read 2027-01-01), \"The block_binding request object (beta)\" and its model list: a block that fails the prefix check is dropped with `prefix_mismatch_behavior: \"drop_block\"` instead of refusing the request",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Setting effort per turn (beta)\", and https://platform.claude.com/docs/en/build-with-claude/effort-per-message, availability on Amazon Bedrock (bedrock-runtime): both list this model. AWS also lists Mythos 5.1, Sonnet 5.5 and Haiku 5.5, which Anthropic's list for this endpoint leaves out: those rows have none.",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-2.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -93076,9 +93220,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2026-12-23), Using adaptive thinking with the Converse API: \"add the effort field inside a separate output_config object in additionalModelRequestFields\".",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-23T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "replayScope": {
           "value": "all-turns",
@@ -93095,7 +93239,48 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html (read 2026-12-23): \"If you pass a reasoning block back to the API in a multi-turn conversation, include the text and its signature unmodified.\" Narrow: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html: \"Thinking blocks are bound to the model and the conversation prefix that produced them.\"",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html (read 2027-01-01), \"The block_binding request object (beta)\" and its model list: a block that fails the prefix check is dropped with `prefix_mismatch_behavior: \"drop_block\"` instead of refusing the request",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Setting effort per turn (beta)\", and https://platform.claude.com/docs/en/build-with-claude/effort-per-message, availability on Amazon Bedrock (bedrock-runtime): both list this model. AWS also lists Mythos 5.1, Sonnet 5.5 and Haiku 5.5, which Anthropic's list for this endpoint leaves out: those rows have none.",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -93194,9 +93379,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2026-12-23), Using adaptive thinking with the Converse API: \"add the effort field inside a separate output_config object in additionalModelRequestFields\".",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-23T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "replayScope": {
           "value": "all-turns",
@@ -93213,7 +93398,39 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html (read 2026-12-23): \"If you pass a reasoning block back to the API in a multi-turn conversation, include the text and its signature unmodified.\" Narrow: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html: \"Thinking blocks are bound to the model and the conversation prefix that produced them.\"",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html (read 2027-01-01), \"The block_binding request object (beta)\" and its model list: a block that fails the prefix check is dropped with `prefix_mismatch_behavior: \"drop_block\"` instead of refusing the request",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -93311,9 +93528,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2026-12-23), Using adaptive thinking with the Converse API: \"add the effort field inside a separate output_config object in additionalModelRequestFields\".",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-23T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "replayScope": {
           "value": "all-turns",
@@ -93330,7 +93547,30 @@
           "sourceRef": "BOTH halves. Own-state acceptance: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html (read 2026-12-23): \"If you pass a reasoning block back to the API in a multi-turn conversation, include the text and its signature unmodified.\" Narrow: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html: \"Thinking blocks are bound to the model and the conversation prefix that produced them.\"",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html (read 2027-01-01), \"The block_binding request object (beta)\" and its model list: a block that fails the prefix check is dropped with `prefix_mismatch_behavior: \"drop_block\"` instead of refusing the request",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -93427,6 +93667,13 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -93529,9 +93776,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -93550,6 +93797,13 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-6.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -93647,9 +93901,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -93667,7 +93921,48 @@
           "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html",
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html (read 2027-01-01), \"The block_binding request object (beta)\" and its model list: a block that fails the prefix check is dropped with `prefix_mismatch_behavior: \"drop_block\"` instead of refusing the request",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Setting effort per turn (beta)\", and https://platform.claude.com/docs/en/build-with-claude/effort-per-message, availability on Amazon Bedrock (bedrock-runtime): both list this model. AWS also lists Mythos 5.1, Sonnet 5.5 and Haiku 5.5, which Anthropic's list for this endpoint leaves out: those rows have none.",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -93765,9 +94060,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -93786,6 +94081,29 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -93883,9 +94201,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -93904,6 +94222,29 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-1.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -94001,9 +94342,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -94021,7 +94362,48 @@
           "sourceRef": "Converse own-state acceptance https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ReasoningTextBlock.html — keep signatures with their original model and profile. https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html",
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
+        },
+        "blockBinding": {
+          "value": {
+            "beta": "thinking-binding-controls-2026-08-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html (read 2027-01-01), \"The block_binding request object (beta)\" and its model list: a block that fails the prefix check is dropped with `prefix_mismatch_behavior: \"drop_block\"` instead of refusing the request",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "beta": "mid-conversation-output-config-2026-07-01"
+          },
+          "source": "official-doc",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Setting effort per turn (beta)\", and https://platform.claude.com/docs/en/build-with-claude/effort-per-message, availability on Amazon Bedrock (bedrock-runtime): both list this model. AWS also lists Mythos 5.1, Sonnet 5.5 and Haiku 5.5, which Anthropic's list for this endpoint leaves out: those rows have none.",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-mythos-5-2.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -94118,9 +94500,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -94139,6 +94521,29 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -94233,9 +94638,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -94254,6 +94659,13 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -94348,9 +94760,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html (read 2027-01-01), \"Adaptive thinking with the effort parameter\": `output_config.effort` in the InvokeModel body, and in `additionalModelRequestFields` on Converse",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -94369,6 +94781,29 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages (read 2027-01-01): availability on Amazon Bedrock (bedrock-runtime) lists this model, \"Through InvokeModel only (not Converse)\". https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html: Claude Opus 4.8 and the Claude 5 family. AWS counts Sonnet 5 in and Anthropic excludes it, so its row has none.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
+      },
+      "midConversationToolChanges": {
+        "value": {
+          "beta": "mid-conversation-tool-changes-2026-07-01"
+        },
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Mid-conversation tool changes (Beta)\": lists this model; the beta goes into `anthropic_beta`. https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages names Amazon Bedrock for this beta. AWS also describes `inline-tools-2026-09-15` here, which Anthropic's table does not list for Amazon Bedrock: no `inlineToolDefinitions` until the two agree.",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,
@@ -94458,9 +94893,9 @@
             "field": "output_config.effort"
           },
           "source": "official-doc",
-          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html and https://platform.claude.com/docs/en/build-with-claude/effort",
+          "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-request-response.html (read 2027-01-01), \"Effort parameter\": `output_config.effort` with the beta `effort-2025-11-24`, for Claude Opus 4.5",
           "confidence": "declared",
-          "observedAt": "2026-12-26T00:00:00Z"
+          "observedAt": "2027-01-01T00:00:00Z"
         },
         "continuation": "opaque-provider-state",
         "replayScope": {
@@ -94479,6 +94914,13 @@
           "confidence": "inferred",
           "observedAt": "2026-12-26T00:00:00Z"
         }
+      },
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "sourceRef": "https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html (read 2027-01-01), \"Custom tool search tools\": `tool_reference` blocks in a tool result for tools declared with `defer_loading`; \"available through the InvokeModel and InvokeModelWithResponseStream APIs ... not available through the Converse API\". https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html: Server-side tool use, tool search only. https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool: Amazon Bedrock (bedrock-runtime), all models",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z"
       },
       "promptCaching": {
         "value": true,

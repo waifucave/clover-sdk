@@ -78,6 +78,37 @@ export function converseStreamEvent(eventType: string, payload: unknown): Uint8A
   );
 }
 
+/** An InvokeModelWithResponseStream `chunk` frame: one Messages event, base64 in `bytes`. */
+export function invokeModelChunk(event: unknown): Uint8Array {
+  return converseStreamEvent("chunk", { bytes: Buffer.from(typeof event === "string" ? event : JSON.stringify(event)).toString("base64") });
+}
+
+/** One streamed Messages block, whole. */
+export type InvokeModelBlock =
+  | { type: "thinking"; thinking: string; signature: string }
+  | { type: "text"; text: string }
+  | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> };
+
+/** A complete InvokeModelWithResponseStream answer, the events of AWS's own example
+ *  (https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-request-response.html). */
+export function invokeModelTurn(blocks: InvokeModelBlock[], stopReason = "end_turn", usage: Record<string, unknown> = { input_tokens: 7, output_tokens: 3 }): Uint8Array[] {
+  const { output_tokens, ...input } = usage;
+  const events: unknown[] = [{ type: "message_start", message: { id: "msg_bdrk_fake", type: "message", role: "assistant", model: "claude", content: [], stop_reason: null, stop_sequence: null, usage: { ...input, output_tokens: 1 } } }];
+  blocks.forEach((block, index) => {
+    const delta = (d: unknown): unknown => ({ type: "content_block_delta", index, delta: d });
+    if (block.type === "thinking") {
+      events.push({ type: "content_block_start", index, content_block: { type: "thinking", thinking: "", signature: "" } }, delta({ type: "thinking_delta", thinking: block.thinking }), delta({ type: "signature_delta", signature: block.signature }));
+    } else if (block.type === "text") {
+      events.push({ type: "content_block_start", index, content_block: { type: "text", text: "" } }, delta({ type: "text_delta", text: block.text }));
+    } else {
+      events.push({ type: "content_block_start", index, content_block: { type: "tool_use", id: block.id, name: block.name, input: {} } }, delta({ type: "input_json_delta", partial_json: JSON.stringify(block.input) }));
+    }
+    events.push({ type: "content_block_stop", index });
+  });
+  events.push({ type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens } }, { type: "message_stop", "amazon-bedrock-invocationMetrics": { inputTokenCount: input["input_tokens"], outputTokenCount: output_tokens, invocationLatency: 12, firstByteLatency: 3 } });
+  return events.map(invokeModelChunk);
+}
+
 /** A ConverseStream `exception` frame — how Bedrock reports a failure that begins AFTER the 200 (`ThrottlingException`, `ModelStreamErrorException`, …). */
 export function converseStreamException(exceptionType: string, payload: unknown = {}): Uint8Array {
   return encodeEventStreamMessage(

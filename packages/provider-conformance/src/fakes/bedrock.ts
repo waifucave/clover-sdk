@@ -34,6 +34,7 @@ import {
   concatFrames,
   converseStreamEvent,
   converseStreamException,
+  invokeModelTurn,
   verifySigV4,
   parseAuthorization,
 } from "@waifucave/clover-provider-runtime/testing";
@@ -46,7 +47,7 @@ export const FAKE_REGION = "us-east-1";
 
 /** The model id a request addressed, read out of the PATH — Bedrock's own placement, unlike the OpenAI and Anthropic families' bodies. */
 export function bedrockModelOf(recorded: RecordedRequest): string | undefined {
-  const match = /^\/model\/([^/]+)\/converse(?:-stream)?$/.exec(recorded.path);
+  const match = /^\/model\/([^/]+)\/(?:converse(?:-stream)?|invoke-with-response-stream)$/.exec(recorded.path);
   if (match === null) return undefined;
   try {
     return decodeURIComponent(match[1]!);
@@ -57,7 +58,12 @@ export function bedrockModelOf(recorded: RecordedRequest): string | undefined {
 
 /** True when the request asked for the STREAMING operation. */
 export function isStreamingPath(recorded: RecordedRequest): boolean {
-  return recorded.path.endsWith("/converse-stream");
+  return recorded.path.endsWith("/converse-stream") || isInvokeModelPath(recorded);
+}
+
+/** True when the request went through InvokeModel with the Messages body, not Converse. */
+export function isInvokeModelPath(recorded: Pick<RecordedRequest, "path">): boolean {
+  return recorded.path.endsWith("/invoke-with-response-stream");
 }
 
 export interface EventStreamResponseOptions {
@@ -166,6 +172,11 @@ export function textTurnFrames(text: string, usage: { inputTokens: number; outpu
   ];
 }
 
+/** The same answer, whichever of the two ways the request came. */
+export function textTurnFor(recorded: Pick<RecordedRequest, "path">, text: string): Response {
+  return eventStreamResponse(isInvokeModelPath(recorded) ? invokeModelTurn([{ type: "text", text }]) : textTurnFrames(text));
+}
+
 /** What the fake observed about one request's SIGNATURE. */
 export interface RecordedSignature {
   path: string;
@@ -190,7 +201,7 @@ export interface BedrockFakeServer extends FakeServer {
 }
 
 export interface BedrockFakeOptions {
-  /** modelId -> the scripted answer for `/model/<id>/converse[-stream]`. */
+  /** modelId -> the scripted answer for `/model/<id>/converse[-stream]` and `/model/<id>/invoke-with-response-stream`. */
   scenarios: Record<string, ScenarioResponder | Response[]>;
   /** The answer to `GET /foundation-models`. Defaults to a two-row inventory. */
   discovery?: ScenarioResponder;
@@ -222,6 +233,25 @@ function shapeRefusal(bodyText: string): string | undefined {
     for (const block of content) {
       if (typeof (block as { text?: unknown }).text === "string" && (block as { text: string }).text.length === 0) return "a text content block is empty";
     }
+  }
+  return undefined;
+}
+
+/** The fields AWS and Anthropic document for a Claude body on InvokeModel. Anything else is refused, as the service refuses it. */
+const INVOKE_FIELDS = new Set(["anthropic_version", "anthropic_beta", "max_tokens", "system", "messages", "temperature", "top_p", "top_k", "tools", "tool_choice", "stop_sequences", "thinking", "output_config", "block_binding"]);
+
+/** What InvokeModel refuses of a Claude body (https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-request-response.html). */
+function invokeRefusal(bodyText: string, headers: Record<string, string>): string | undefined {
+  const body = JSON.parse(bodyText) as Record<string, unknown>;
+  if (body["anthropic_version"] !== "bedrock-2023-05-31") return "anthropic_version: Field required";
+  if (headers["anthropic-beta"] !== undefined) return "betas are read from `anthropic_beta` in the body";
+  if (typeof body["max_tokens"] !== "number") return "max_tokens: Field required";
+  const extra = Object.keys(body).find((key) => !INVOKE_FIELDS.has(key));
+  if (extra !== undefined) return `${extra}: Extra inputs are not permitted`;
+  const betas = JSON.stringify(body["anthropic_beta"] ?? []);
+  for (const [index, message] of (body["messages"] as Array<Record<string, unknown>>).entries()) {
+    if (message["output_config"] !== undefined && !betas.includes("mid-conversation-output-config-2026-07-01")) return `messages.${index}.output_config: Extra inputs are not permitted`;
+    if (/"type":"tool_(addition|removal)"/.test(JSON.stringify(message["content"])) && !betas.includes("mid-conversation-tool-changes-2026-07-01")) return `messages.${index}.content: Input tag 'tool_addition' found does not match any of the expected tags`;
   }
   return undefined;
 }
@@ -265,7 +295,7 @@ export async function startBedrockFake(opts: BedrockFakeOptions): Promise<Bedroc
           const refusedSignature = await checkSignature(req, recorded);
           if (refusedSignature !== undefined) return refusedSignature;
           if (opts.skipShapeCheck !== true) {
-            const refusal = shapeRefusal(recorded.body);
+            const refusal = isInvokeModelPath(recorded) ? invokeRefusal(recorded.body, recorded.headers) : shapeRefusal(recorded.body);
             if (refusal !== undefined) return bedrockError(400, "ValidationException", refusal);
           }
           return await table(req, recorded);
@@ -291,4 +321,4 @@ export async function startBedrockFake(opts: BedrockFakeOptions): Promise<Bedroc
   return Object.assign(fake, { signatures });
 }
 
-export { converseStreamEvent, converseStreamException, concatFrames };
+export { converseStreamEvent, converseStreamException, concatFrames, invokeModelTurn };

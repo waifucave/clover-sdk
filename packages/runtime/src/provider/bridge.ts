@@ -257,8 +257,9 @@ export function adapterAsProvider(resolved: ResolvedModel, ctx: ProviderContext,
       // text `thoughtSignature` is re-attached to the message's FIRST text part, assuming at most one
       // per message, so a `[text, functionCall, text]` turn in stream order would put the trailing
       // text's signature on the leading one. Dropping the key restores the pre-WS-23 assembly
-      // exactly (joined text, then calls) for every non-Anthropic family.
-      const turn: FoldedProviderTurn = adapter.family === "anthropic" || folded.content === undefined ? folded : (({ content: _ordered, ...rest }) => rest as FoldedProviderTurn)(folded);
+      // exactly (joined text, then calls) for every non-Anthropic family. A turn that holds such blocks is
+      // one whatever its adapter's family: Claude on Bedrock through InvokeModel, whose family is "bedrock".
+      const turn: FoldedProviderTurn = adapter.family === "anthropic" || folded.content === undefined || (folded.thinking?.blocks?.length ?? 0) > 0 ? folded : (({ content: _ordered, ...rest }) => rest as FoldedProviderTurn)(folded);
       return stampNativeState(turn, {
         providerId: resolved.providerId,
         modelKey: resolved.modelKey,

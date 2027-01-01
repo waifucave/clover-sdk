@@ -23,8 +23,8 @@
 // star-export barrel would silently drop one of them. Every name below is exactly what
 // provider-conformance's corpus/fakes files actually import; nothing else from these files is
 // re-exported, matching the ruling's own "exactly those helpers."
-export { concatFrames, converseStreamEvent, converseStreamException, verifySigV4, encodeEventStreamMessage } from "./adapters/bedrock/testing.ts";
-export type { EventStreamHeaderInput, SigV4Verdict, VerifySigV4Input } from "./adapters/bedrock/testing.ts";
+export { concatFrames, converseStreamEvent, converseStreamException, invokeModelChunk, invokeModelTurn, verifySigV4, encodeEventStreamMessage } from "./adapters/bedrock/testing.ts";
+export type { EventStreamHeaderInput, InvokeModelBlock, SigV4Verdict, VerifySigV4Input } from "./adapters/bedrock/testing.ts";
 export { parseAuthorization } from "./adapters/bedrock/sigv4.ts";
 
 export { FAST_RETRY, descriptor, testContext, testDiscoveryContext } from "./adapters/openai/testing.ts";

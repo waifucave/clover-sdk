@@ -1,5 +1,9 @@
 // `bedrock-converse@1` — Amazon Bedrock's Converse + ConverseStream. Lane N (Task 9, R6-16).
 //
+// SINCE 2027-01-01 ONE ADAPTER, TWO WAYS IN: the current Claude models go through InvokeModel (`./invoke-model.ts`), which
+// takes what Converse doesn't. This file is everybody else's way, the fallback where InvokeModel isn't served, and the
+// owner of the connection for both: endpoint, signature, credentials, error reading, discovery.
+//
 // Wire field names throughout are AWS's own, taken from the public API reference (permitted: field
 // names only, never vendor prose). The two operations share one request body and one content-block
 // vocabulary; they differ only in how the answer arrives, which is why `streamTurn` can drive either
@@ -65,6 +69,8 @@ import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
 import { ProviderRequestError, fetchDocument, readRefusalBody } from "../../http.ts";
 import { fetchTurn } from "../turn-connection.ts";
 import { withHistoryRecovery } from "../history-recovery.ts";
+import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
+import { bedrockMessagesTransport, forConverse, refusesInvokeModel, takesInvokeModel, thinksOnlyWhenAsked, withMessagesPictures } from "./invoke-model.ts";
 import { historyRequestError } from "../history-refusal.ts";
 import { ProviderStallError, normalizeHttpError, normalizeThrown } from "../../errors.ts";
 import { pumpProviderEvents } from "../../pump.ts";
@@ -75,7 +81,7 @@ import { BEDROCK_SERVICE, signRequest } from "./sigv4.ts";
 import { winterIdentityHeaders, winterUserAgent, type IdentityHeaderLookup } from "../../identity.ts";
 import { WINTER_IDENTITY_HEADERS } from "../privileged-headers.ts";
 import { containsImage } from "../content-blocks.ts";
-import { LOOKBACK_MARGIN_POSITIONS } from "../anthropic/messages.ts";
+import { LOOKBACK_MARGIN_POSITIONS, createAnthropicMessagesAdapter } from "../anthropic/messages.ts";
 import { resolveCacheTtls, type CacheTtl, type ResolvedCacheTtls } from "../cache-ttl.ts";
 
 export const BEDROCK_ADAPTER_ID = "winter.bedrock-converse";
@@ -400,8 +406,11 @@ function mapContent(message: ProviderMessageLike, imagesInResult: boolean, takes
   // what "opaque" means. They only ever reach here inside their own continuation domain: the
   // history renderer drops the annotation across a domain boundary before this code sees it.
   if (message.nativeState !== undefined) {
+    // Ours are left out: a thinking block the same model wrote through InvokeModel is kept as Winter's own item, and no page
+    // says that a signature of one API is good at the other. Leaving earlier reasoning out is allowed
+    // (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-thinking-block-binding.html, "Guidance").
     for (const item of message.nativeState.items) {
-      if (typeof item === "object" && item !== null) out.push(item as BedrockBlock);
+      if (typeof item === "object" && item !== null && !isWinterBookkeepingItem(item)) out.push(item as BedrockBlock);
     }
   }
 
@@ -1084,6 +1093,64 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
     }));
   }
 
+  const converse = withHistoryRecovery("converse", (req, ctx) => {
+    return streamBedrockTurn(forConverse(req), ctx, { maxBodyBytes, timeoutMs, streamingFor, signedRequest, options });
+  });
+  // Its own history recovery comes with it: one per way in, since the two count a conversation's messages differently.
+  const messages = createAnthropicMessagesAdapter({
+    maxBodyBytes,
+    ...(options.timeoutMs !== undefined ? { requestTimeoutMs: options.timeoutMs } : {}),
+    ...(options.retry !== undefined ? { retry: options.retry } : {}),
+    transport: bedrockMessagesTransport(
+      {
+        descriptor: options.descriptors,
+        endpoint(ctx) {
+          const base = runtimeBase(ctx, requireRegion(ctx), options.vendorBaseUrl);
+          return { base: base.url, policy: policyFor(base, ctx) };
+        },
+        wireModel: (ctx, model) => bedrockInferenceId(model, requireRegion(ctx)),
+        sign: (ctx, policy, url, body) => signedRequest(ctx, policy, "POST", url, body, requireRegion(ctx), "application/json"),
+        refusal: normalizeBedrockError,
+        exception: exceptionFrameError,
+        read: readWithStall,
+      },
+      { id: BEDROCK_ADAPTER_ID, version: BEDROCK_ADAPTER_VERSION },
+    ),
+  });
+  /** Where InvokeModel turned out not to be served, by endpoint and model: asked once, then Converse for as long as this adapter lives. */
+  const converseOnly = new Set<string>();
+
+  async function* streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncGenerator<ProviderEvent> {
+    const region = requireRegion(ctx);
+    const descriptor = options.descriptors(req.model, ctx.connection.providerId);
+    const model = bedrockInferenceId(req.model, region);
+    const base = runtimeBase(ctx, region, options.vendorBaseUrl);
+    const place = `${base.url}|${model}`;
+    if (!takesInvokeModel(descriptor, streamingFor(model)) || converseOnly.has(place)) {
+      yield* converse(req, ctx);
+      return;
+    }
+    // A number is a place on this adapter's own ladder, which the Messages code reads as a share of a hundred.
+    let effort = req.effort;
+    if (typeof effort === "number") {
+      const mapped = mapBedrockEffort(effort, descriptor);
+      if (!mapped.ok) throw new ProviderRequestError({ code: "capability", message: mapped.reason, retryable: false });
+      effort = mapped.value as TurnRequest["effort"];
+    }
+    const asked: TurnRequest = { ...req, messages: withMessagesPictures(req.messages), ...(effort !== undefined ? { effort } : {}), ...(effort !== undefined && req.thinking === undefined && thinksOnlyWhenAsked(descriptor) ? { thinking: { type: "disabled" } } : {}) };
+    let began = false;
+    for await (const event of messages.streamTurn(asked, ctx)) {
+      if (event.type === "error" && !began && refusesInvokeModel(event.error, base.generated)) {
+        converseOnly.add(place);
+        ctx.log({ kind: "provider.request.converse", providerId: ctx.connection.providerId, model: req.model, detail: { status: event.error.status ?? 0 } });
+        yield* converse(req, ctx);
+        return;
+      }
+      if (event.type !== "retry") began = true;
+      yield event;
+    }
+  }
+
   return {
     id: BEDROCK_ADAPTER_ID,
     version: BEDROCK_ADAPTER_VERSION,
@@ -1127,9 +1194,7 @@ export function createBedrockConverseAdapter(options: BedrockAdapterOptions): Be
 
     listFoundationModels: foundationModels,
 
-    streamTurn: withHistoryRecovery("converse", (req, ctx) => {
-      return streamBedrockTurn(req, ctx, { maxBodyBytes, timeoutMs, streamingFor, signedRequest, options });
-    }),
+    streamTurn,
 
     mapEffort: mapBedrockEffort,
 

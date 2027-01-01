@@ -1,10 +1,28 @@
 import { expect, test } from "bun:test";
 import { scaleBedrockPrice } from "./bedrock.ts";
-import { bedrockInferenceId, bedrockModelForRegion, loadCatalog, modelEnded, successorOf } from "./index.ts";
+import { bedrockInferenceId, bedrockModelForRegion, bedrockUsesInvokeModel, loadCatalog, modelEnded, successorOf } from "./index.ts";
 
 const catalog = loadCatalog();
 const rows = catalog.models.filter((m) => m.providerId === "bedrock" && m.modelFamily === "claude" && m.status !== "deprecated");
 const row = (id: string) => rows.find((m) => m.upstreamId === id)!;
+
+// What Claude on InvokeModel documents beyond Converse, 1 January 2027: a feature is on a row only where AWS's page and
+// Anthropic's page for bedrock-runtime both list the model (the addresses are in each row's own `sourceRef`).
+test("each model carries what both makers document for InvokeModel, and no row asked through Converse carries any of it", () => {
+  const all = (names: string): string[] => names.split(" ");
+  const system = all("claude-fable-5 claude-fable-5.1 claude-fable-5.2 claude-haiku-5.5 claude-mythos-5.1 claude-mythos-5.2 claude-opus-4.8 claude-opus-5 claude-opus-5.5 claude-opus-5.6 claude-sonnet-5.5 claude-sonnet-5.6");
+  const withEvidence = (has: (m: (typeof rows)[number]) => boolean): string[] => [...new Set(rows.filter(has).map((m) => m.canonicalModelId))].sort();
+  expect(withEvidence((m) => m.midConversationSystem?.value === true)).toEqual(system);
+  expect(withEvidence((m) => m.midConversationToolChanges !== undefined)).toEqual(system.filter((id) => id !== "claude-haiku-5.5"));
+  expect(withEvidence((m) => m.reasoning?.perMessageEffort !== undefined)).toEqual(all("claude-fable-5.1 claude-fable-5.2 claude-mythos-5.2 claude-opus-5.5 claude-opus-5.6 claude-sonnet-5.6"));
+  expect(withEvidence((m) => m.reasoning?.blockBinding !== undefined)).toEqual(all("claude-fable-5.1 claude-fable-5.2 claude-haiku-5.5 claude-mythos-5.2 claude-opus-5.5 claude-opus-5.6 claude-sonnet-5.5 claude-sonnet-5.6"));
+  expect(withEvidence((m) => m.inlineToolDefinitions !== undefined)).toEqual([]);
+  expect(withEvidence((m) => !bedrockUsesInvokeModel(m))).toEqual(["claude-opus-4.1"]);
+  for (const m of catalog.models.filter((m) => m.providerId === "bedrock")) {
+    expect([m.key, m.deferredToolLoading?.value === true]).toEqual([m.key, bedrockUsesInvokeModel(m)]);
+    if (!bedrockUsesInvokeModel(m)) expect([m.key, m.reasoning?.blockBinding]).toEqual([m.key, undefined]);
+  }
+});
 
 // Programmatic Access on each AWS card, 26 December 2026. A profile is a separate choice even
 // where a host groups all the routes to one canonical model under a single name.

@@ -23,6 +23,17 @@ export function bedrockInferenceId(id: string, region: string): string {
   return `global.${base}`;
 }
 
+/**
+ * Whether Claude on this row is asked through InvokeModel (the Messages body) instead of Converse. The row's own evidence
+ * says so: what it names -- tools declared but withheld, later instructions, tool changes, an effort per message -- exists
+ * on InvokeModel alone (https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-tool-use.html,
+ * https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock-legacy, read 2027-01-01). One reading for
+ * the engine, which composes a request from that evidence, and the adapter, which sends it.
+ */
+export function bedrockUsesInvokeModel(row: WinterModelDescriptor): boolean {
+  return row.providerId === "bedrock" && (row.deferredToolLoading?.value === true || row.midConversationSystem?.value === true || row.midConversationToolChanges !== undefined || row.inlineToolDefinitions !== undefined || row.reasoning?.perMessageEffort !== undefined);
+}
+
 /** The same price ratio applies to reads, writes and both Haiku tiers. */
 export function scaleBedrockPrice(price: ModelPricing, factor: number): ModelPricing {
   const rate = (n: number) => Number((n * factor).toFixed(8));

@@ -70,7 +70,7 @@ import { conversationHeaderLookup, conversationIdHeaders, identityHeaderLookup, 
 import { THINKING_ENABLED_NEEDS_BUDGET } from "../refusals.ts";
 import { containsImage } from "../content-blocks.ts";
 import { contentWithReasoningBlocks } from "../../continuity/reasoning-blocks.ts";
-import { parseSse, type SseEvent } from "../../sse.ts";
+import { parseSse, type SseEvent, type SseOptions } from "../../sse.ts";
 import { FAST_RETRY_MAX_MS, isSpeedLimitStatus, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
 import { hostDeltaUsage, hostMessagesBody } from "./hosts.ts";
 import { reportedCostUsd } from "../../reported-cost.ts";
@@ -167,7 +167,7 @@ const EFFORT_BUDGET_TOKENS: Readonly<Record<string, number>> = {
 /**
  * Where this dialect is served other than at Anthropic's own API: what differs there, and nothing else. A cloud's
  * endpoint, its way of naming the model and its sign-in are the transport's; the body, the stream, retries, refusals
- * and usage stay this file's (`./vertex.ts` is the one transport today, as `../google/vertex.ts` is Gemini's).
+ * and usage stay this file's (`./vertex.ts` and `../bedrock/invoke-model.ts`, as `../google/vertex.ts` is Gemini's).
  */
 export interface MessagesTransport {
   readonly id: string;
@@ -177,8 +177,22 @@ export interface MessagesTransport {
   /** The path and the body of a call, from the body the Messages API would get. */
   call(ctx: ProviderContext, kind: "messages" | "count_tokens", body: Record<string, unknown>): { path: string; body: Record<string, unknown> };
   /** The sign-in. Nothing else authenticates a transport's request, and `anthropic-version` isn't sent as a header. */
-  authorization(ctx: ProviderContext): Promise<Record<string, string>>;
+  authorization?(ctx: ProviderContext): Promise<Record<string, string>>;
+  /** Amazon Bedrock: every try signs its own address and bytes, the betas are in the body, and the answer comes in AWS's framing. */
+  signed?: SignedTransport;
   readonly credentialKinds: readonly CredentialMaterial["kind"][];
+}
+
+/** What a transport does that signs each request whole (AWS SigV4) instead of adding a sign-in to this file's headers. */
+export interface SignedTransport {
+  /** The row of a request's model, from the adapter that owns the connection. */
+  descriptor(model: string, providerId: string): WinterModelDescriptor | undefined;
+  /** Beta names this platform asks for beside the ones every platform has. All of them go into the body's `anthropic_beta`. */
+  betas(body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): string[];
+  /** ALL headers of this one try, and how a refusal of it is read (a credential it carried never reaches a message). */
+  sign(ctx: ProviderContext, policy: EndpointPolicy, url: string, body: string): Promise<{ headers: Record<string, string>; refusal(status: number, headers: Headers, text: string): ProviderError }>;
+  /** The answer as the protocol's events. */
+  events(response: Response, options: SseOptions): AsyncGenerator<SseEvent>;
 }
 
 export interface AnthropicAdapterOptions {
@@ -1677,7 +1691,7 @@ export async function buildHeaders(ctx: ProviderContext, bodyBetas: string | rea
     // This family has no privileged header of its own; the call site exists so the R6-L rule is
     // enforced by code rather than by a comment, and so a later account-scoped header lands here.
     ...applyPrivilegedHeaders(policy, {}),
-    ...(opts.transport !== undefined ? await opts.transport.authorization(ctx) : {}),
+    ...(opts.transport?.authorization !== undefined ? await opts.transport.authorization(ctx) : {}),
   };
   if (material !== null) {
     if (material.kind === "api-key") {
@@ -1983,6 +1997,8 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
   const timeoutMs = opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const maxBodyBytes = opts.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const transport = opts.transport;
+  const signed = transport?.signed;
+  const rowOf = (ctx: ProviderContext, model: string): WinterModelDescriptor | undefined => (signed !== undefined ? signed.descriptor(model, ctx.connection.providerId) : findDescriptor(catalogOf(), ctx.connection.providerId, model));
   const endpointFor = (ctx: ProviderContext, descriptor?: WinterModelDescriptor): Endpoint => transport?.endpoint(ctx, descriptor) ?? resolveEndpoint(ctx, ANTHROPIC_DEFAULT_BASE_URL);
   const callOf = (ctx: ProviderContext, kind: "messages" | "count_tokens", body: Record<string, unknown>): { path: string; body: Record<string, unknown> } =>
     transport?.call(ctx, kind, body) ?? { path: kind === "messages" ? "/v1/messages" : "/v1/messages/count_tokens", body };
@@ -2003,7 +2019,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     // (the Vertex transport exchanges a signed assertion for an access token), and an already-aborted
     // caller must not cause a credential exchange for a turn that will never be sent.
     if (req.signal?.aborted === true) throw new ProviderRequestError({ code: "aborted", message: "provider request aborted by the caller", retryable: false });
-    const descriptor = findDescriptor(catalogOf(), ctx.connection.providerId, req.model);
+    const descriptor = rowOf(ctx, req.model);
     const endpoint = endpointFor(ctx, descriptor);
     const parts: RequestBodyParts = {};
     req = withoutLevelOnSwitch(completeToolRounds(req, ctx, "messages"), ctx.connection.providerId, descriptor, false);
@@ -2030,6 +2046,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     const thread = threads.begin({
       key: req.cacheKey,
       eligible:
+        signed === undefined &&
         descriptor !== undefined &&
         parts.wire !== undefined &&
         messageThreadsEnabled(catalogOf(), ctx.connection.providerId) &&
@@ -2054,8 +2071,15 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
   }
 
   /** The request's headers, from its body: re-built when a faster mode's fallback takes the mode (and its beta) out. */
-  function headersFor(req: TurnRequest, ctx: ProviderContext, endpoint: Endpoint, body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): Promise<Record<string, string>> {
-    return buildHeaders(ctx, [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)], endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
+  async function headersFor(req: TurnRequest, ctx: ProviderContext, endpoint: Endpoint, body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): Promise<Record<string, string>> {
+    const betas = [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)];
+    if (signed !== undefined) {
+      // Its headers are made with the signature, for each try. What is decided here are the betas, which this platform reads in the body.
+      const names = [...new Set([...(opts.betas ?? []), ...betas, ...signed.betas(body, descriptor)].filter((b): b is string => b !== undefined))];
+      if (names.length > 0) body["anthropic_beta"] = names;
+      return {};
+    }
+    return buildHeaders(ctx, betas, endpoint.policy, opts, true, identityForTurn(ctx, req.cacheKey));
   }
 
   /**
@@ -2124,13 +2148,18 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           // M-8: the stream log counts the COMMITTED attempt's bytes, not every abandoned retry's too.
           bytes = 0;
           let res: Response;
+          let refusalOf: (status: number, headers: Headers, text: string) => ProviderError = normalizeHttpError;
           for (;;) {
             const sent = thread.request(body, headers);
             const call = callOf(ctx, "messages", sent.body);
-            res = await fetchTurn(ctx, policy, attempt, `${endpoint.base}${call.path}`, {
+            const url = `${endpoint.base}${call.path}`;
+            const bytes = JSON.stringify(call.body);
+            const signature = await signed?.sign(ctx, endpoint.policy, url, bytes);
+            if (signature !== undefined) refusalOf = signature.refusal;
+            res = await fetchTurn(ctx, policy, attempt, url, {
               method: "POST",
-              headers: sent.headers,
-              body: JSON.stringify(call.body),
+              headers: signature?.headers ?? sent.headers,
+              body: bytes,
               timeoutMs,
               maxBodyBytes,
               policy: endpoint.policy,
@@ -2166,22 +2195,21 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           }
           if (!res.ok) {
             const text = await readRefusalBody(res);
-            const normalized = refineVendorError(ctx.connection.providerId, text, normalizeHttpError(res.status, res.headers, text));
+            const normalized = refineVendorError(ctx.connection.providerId, text, refusalOf(res.status, res.headers, text));
             // WS-23: the context-overflow 400 is TYPED here, where the full body is still in hand, so
             // the engine's reactive compaction reads a flag rather than re-parsing a capped message.
             throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);
           }
           emit({ type: "request_sent" });
           if (res.body === null) throw new ProviderRequestError(malformed("a 200 response with no body at all"));
-          const opened = await openCommittedStream(
-            parseSse(res.body, {
-              stallTimeoutMs: ctx.stallTimeoutMs,
-              signal,
-              onBytes: (n) => {
-                bytes += n;
-              },
-            }),
-          );
+          const options: SseOptions = {
+            stallTimeoutMs: ctx.stallTimeoutMs,
+            signal,
+            onBytes: (n) => {
+              bytes += n;
+            },
+          };
+          const opened = await openCommittedStream(signed === undefined ? parseSse(res.body, options) : signed.events(res, options));
           // THE COMMIT LINE. Past this point `withRetry` refuses to replay, whatever fails.
           policy.commit();
           return opened;

@@ -655,7 +655,9 @@ function isPerMessageEffortRejection(err: unknown): boolean {
   // ("Invalid value: 'configuration_update'", github.com/can1357/oh-my-pi/issues/11121), as does the
   // docs' adjacency rule. Matching the item name is the same "a false positive costs one retried
   // request" trade as the two Anthropic phrases.
-  return /mid-conversation-output-config|per-turn effort|configuration_update/i.test(err instanceof Error ? err.message : "");
+  // Amazon Bedrock refuses the marker itself: "messages.N.output_config: Extra inputs are not permitted"
+  // (https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html, "Setting effort per turn").
+  return /mid-conversation-output-config|per-turn effort|configuration_update|messages\.\d+\.output_config/i.test(err instanceof Error ? err.message : "");
 }
 
 /**
