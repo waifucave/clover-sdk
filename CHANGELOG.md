@@ -4,7 +4,7 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
-## Unreleased
+## 0.0.174
 
 - Claude on Amazon Bedrock is asked through InvokeModel from Claude 4.5 on, and Claude on OpenRouter over its Messages API. There a tool that is loaded, one that comes or goes, a later instruction and a changed effort leave the cached beginning of a conversation as it is, each on the models for which the pages of both makers say so (`docs/bedrock-claude.md` has Bedrock's list). Every other model is asked as before. Where that API isn't served, or not for what was asked, the same turn goes the old way, and for an hour the next ones do too.
 - For a host: what a Claude model on OpenRouter cost is no longer always the amount OpenRouter charged. Its Messages API isn't documented to say the cost in a streamed answer, and without it `modelUsage[..].costBasis` is "list", the catalogue's prices. Should the cost come without a word on whose provider key it was, it isn't taken either: on a person's own key it is OpenRouter's fee alone.
