@@ -4,12 +4,12 @@ NOTICE
 Third-party material in @waifucave/clover-web.
 
 -------------------------------------------------------------------------------
-yanlingLabs/video-extract-mcp
+video-extract-mcp
 -------------------------------------------------------------------------------
 
-    Repository:  https://github.com/yanlingLabs/video-extract-mcp
+    Source:      waifucave's own project of that name
     License:     MIT
-    Copyright:   Copyright (c) 2026 yanlingLabs
+    Copyright:   Copyright (c) 2026 waifucave
 
 The video resolve-and-download code of the `./media` entry (in the sources, `src/media/extract/`: the
 yt-dlp error classifier and run, the WeChat Channels resolver, the run, download, partial-file and range
@@ -17,11 +17,11 @@ helpers, the ffprobe reader and the shared types), and the caption track order a
 `src/media/captions.ts`, are ported from this project, and so is the sign-in code
 of the `./signin` entry (`src/signin/`: the browser lookups and the cookie read through yt-dlp, the
 sign-in-page table, the WeChat session; and the jar code in `src/media/jar.ts`). Each ported file carries a
-header line naming the file it came from. Its licence text, as the project gives it:
+header line naming the file it came from. Its licence text:
 
     MIT License
     
-    Copyright (c) 2026 yanlingLabs
+    Copyright (c) 2026 waifucave
     
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal

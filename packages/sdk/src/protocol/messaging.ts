@@ -1,7 +1,7 @@
 // The `winter` wire's per-session MESSAGING FACET: six control-request subtypes, their payload
 // shapes, and the structural guards BOTH sides run (R-7b-4).
 //
-// WHY IT EXISTS. `@yanlinglabs/winter-runtime-sdk` runs in the HOST process and owns the
+// WHY IT EXISTS. `winter-runtime-sdk` runs in the HOST process and owns the
 // RuntimeDirectory plus the cross-runtime router. A spawned Winter session's children live inside
 // THAT process, behind a pipe -- so without this facet the router can address a `winter` session but
 // nothing inside it, and WS-15 §6.2's routing-behaviour table has no rows for "running Winter

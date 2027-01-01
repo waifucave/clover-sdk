@@ -4,7 +4,7 @@
 // maintainer has actually published from `release.yml` (a `v*` tag push or a `workflow_dispatch`),
 // this proves a THROWAWAY checkout OUTSIDE this monorepo -- no workspace, no local lockfile, no
 // `.npmrc` this repo committed -- can read the package back with a plain `read:packages` token,
-// exactly as the router repository's own CI (`github.com/yanlingLabs/winter-runtime-sdk`) will need
+// exactly as the router repository's own CI (`winter-runtime-sdk`) will need
 // to when it bumps its pin (WS-02 §"Execution amendments — Phase 7a": "a package published from this
 // repository is readable by the router repository's CI only with a token holding `read:packages`").
 //

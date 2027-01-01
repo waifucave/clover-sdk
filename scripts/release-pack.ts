@@ -109,7 +109,7 @@ export interface PublishablePackage {
    * the wrapper's closure ∪ the harness set, so `npm: true` on a package that is neither is still a
    * REFUSAL, which is exactly the copy-paste leak the exact-closure rule existed to stop.
    *
-   * What earns it: `@yanlinglabs/winter-runtime-sdk` lives in its OWN repository and needs these two
+   * What earns it: `winter-runtime-sdk` lives in its OWN repository and needs these two
    * harnesses as dev dependencies (goldens + trace normalizer; loopback provider fakes). Reaching
    * GitHub Packages requires a `read:packages` token in that repo's CI; npm does not. The
    * alternative was a cross-repo token whose only purpose was fetching test fixtures.

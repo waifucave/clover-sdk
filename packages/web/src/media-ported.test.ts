@@ -1,4 +1,4 @@
-// The engine's own unit tests that apply here, ported from video-extract-mcp (MIT, copyright yanlingLabs 2026): the
+// The engine's own unit tests that apply here, ported from video-extract-mcp (MIT, copyright waifucave 2026): the
 // yt-dlp error classifier, the WeChat parsers, the range check and the partial-download rules, plus the two helpers
 // this port changed (`run` and `fetchToFile`). Moved from MOSS's web plugin with the code.
 import { harness, isBun, type BunTestModule } from "./harness.test-support.ts";

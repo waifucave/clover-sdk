@@ -17,7 +17,7 @@
 // WHY THE HARNESSES ARE ROOTS (R-7b-5). P7a ruled "EXACTLY the wrapper's closure, no exceptions
 // mechanism", for a good reason worth restating: "the closure plus a list" degrades every time the
 // list grows, and a list is exactly where a harness would eventually be added by someone in a hurry.
-// R-7b-5 widened it, and the widening is NOT a list. `@yanlinglabs/winter-runtime-sdk` lives in its
+// R-7b-5 widened it, and the widening is NOT a list. `winter-runtime-sdk` lives in its
 // OWN repository and needs both harnesses as dev dependencies (goldens + the trace normalizer; the
 // loopback provider fakes); reaching GitHub Packages from that repo's CI would require a cross-repo
 // `read:packages` token whose only purpose is fetching test fixtures. So the two harnesses carry a
@@ -157,7 +157,7 @@ export function npmPublishOrder(
  * Packages whose manifest declares `winter.publish.harness: true`, sorted.
  *
  * R-7b-5: org TEST HARNESSES published to npm for an out-of-repo consumer -- today
- * `@yanlinglabs/winter-runtime-sdk`, whose CI would otherwise need a cross-repo `read:packages`
+ * `winter-runtime-sdk`, whose CI would otherwise need a cross-repo `read:packages`
  * token solely to fetch test fixtures. A harness is not a dependency of anything published: nothing
  * pulls one in transitively, and flagging one does not put it in any consumer's install.
  */

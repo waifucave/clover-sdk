@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Ported from video-extract-mcp's src/util/partials.ts.
+// MIT License, Copyright (c) 2026 waifucave. Ported from video-extract-mcp's src/util/partials.ts.
 import { readdirSync, statSync, rmSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 

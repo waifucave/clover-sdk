@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs (the WeChat session types are ported from video-extract-mcp).
+// MIT License, Copyright (c) 2026 waifucave (the WeChat session types are ported from video-extract-mcp).
 //
 // The sign-in seam. Using the person's own sign-in runs as the person, so it is never this package's: the host answers
 // the seam (MOSS, for one, through its own sign-in part). After a site refused without the person's sign-in, never

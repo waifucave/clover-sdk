@@ -139,5 +139,5 @@ that the person be able to replace them, which the PyInstaller bundle's own sour
 ## What is not here
 
 This file covers the programs. The engine code ported into `src/media/extract` is from
-[`yanlingLabs/video-extract-mcp`](https://github.com/yanlingLabs/video-extract-mcp), MIT, copyright yanlingLabs 2026
+waifucave's own `video-extract-mcp`, MIT, copyright waifucave 2026
 (`LICENSE`).

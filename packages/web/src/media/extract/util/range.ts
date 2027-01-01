@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Ported from video-extract-mcp's src/util/range.ts.
+// MIT License, Copyright (c) 2026 waifucave. Ported from video-extract-mcp's src/util/range.ts.
 /**
  * Why a requested range cannot be served because it starts at or past the end
  * of the video, or null when it can. One sentence the agent can pass on as-is.

@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs.
+// MIT License, Copyright (c) 2026 waifucave.
 // yt-dlp for the runs that save no video: a video's page read as a document, and a captions file it writes.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';

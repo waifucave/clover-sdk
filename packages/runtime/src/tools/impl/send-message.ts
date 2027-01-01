@@ -3,7 +3,7 @@
 //
 // WHAT MOVED, AND WHY. Input validation, summary derivation/truncation, the caller-address
 // construction, the result rendering and the failure classification all used to live here, and a
-// near-identical copy of every one of them lived in `@yanlinglabs/winter-runtime-sdk`. Where the two
+// near-identical copy of every one of them lived in `winter-runtime-sdk`. Where the two
 // differed, they differed on the MODEL-VISIBLE contract — one refused an overlong `summary` and the
 // other truncated it; one marked a `refused` outcome as an error result and the other did not; one
 // tolerated an unknown argument and the other refused it. WS-10 §10.1 requires "this exact

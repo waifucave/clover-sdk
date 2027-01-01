@@ -1889,7 +1889,7 @@ GitHub Packages, the owner's one registry for now, is unchanged.
 ### The packages are `@waifucave/clover-*`
 
 The repository's owner is `waifucave`, and GitHub Packages publishes only the owner's scope, so every
-package is renamed: `@yanlinglabs/winter-agent-sdk` is `@waifucave/clover-agent-sdk`, and likewise
+package is renamed: `winter-agent-sdk` is `@waifucave/clover-agent-sdk`, and likewise
 `clover-agent-runtime`, `clover-provider-catalog`, `clover-provider-runtime`,
 `clover-provider-conformance`, `clover-conformance`, `clover-web` and the platform package
 `clover-agent-sdk-darwin-arm64`. Both release jobs bind `scope: "@waifucave"`; a consumer's `.npmrc`
@@ -1964,7 +1964,7 @@ session's brand, and `transcriptSourceForSessionKey` needs the store or home it 
 
 ### Reasoning continuation, audited per provider against the vendors' own docs
 
-`@yanlinglabs/winter-provider-catalog` and `@yanlinglabs/winter-provider-runtime`. 306 rows changed their reasoning fields, 191 of them their continuation value. Every changed row cites the vendor page with a `sourceRef` and an `observedAt` of 2026-10-29. No row's continuation was changed on a guess: where no page covers a host or model, the row is `none`, and the case is on the live-call list in the PR.
+`winter-provider-catalog` and `winter-provider-runtime`. 306 rows changed their reasoning fields, 191 of them their continuation value. Every changed row cites the vendor page with a `sourceRef` and an `observedAt` of 2026-10-29. No row's continuation was changed on a guess: where no page covers a host or model, the row is `none`, and the case is on the live-call list in the PR.
 
 - **Chat Completions `plaintext` now means replayed.**
   - **The bug:** the adapter captured and replayed `reasoning_content` only for `readableState: full-exposed` rows. So Kimi/Moonshot, MiniMax, MiMo, Z.ai/Zhipu, Mistral, Qwen and other rows labelled `plaintext` kept nothing.
@@ -2000,7 +2000,7 @@ session's brand, and `transcriptSourceForSessionKey` needs the store or home it 
 
 ## 0.0.61
 
-### `@yanlinglabs/winter-provider-catalog`: OpenRouter reasoning rows keep their reasoning state
+### `winter-provider-catalog`: OpenRouter reasoning rows keep their reasoning state
 
 - **81 OpenRouter reasoning rows move from `continuation: "none"` to `"opaque-provider-state"`.** Each row's `continuationDomain` is its own route. These were every OpenRouter row with reasoning except Meta's.
   - The Chat Completions adapter already captured and replayed `reasoning_details` for any OpenRouter row marked `opaque-provider-state`, whatever the upstream, because OpenRouter normalizes every upstream's reasoning into that field.
@@ -2013,7 +2013,7 @@ session's brand, and `transcriptSourceForSessionKey` needs the store or home it 
 
 ## 0.0.60
 
-### `@yanlinglabs/winter-provider-catalog`: 101 new models (1303 → 1404), Kimi and MiniMax request fixes
+### `winter-provider-catalog`: 101 new models (1303 → 1404), Kimi and MiniMax request fixes
 
 Additive: no model key is removed or renamed, and the family slots are unchanged.
 
@@ -2041,7 +2041,7 @@ Additive: no model key is removed or renamed, and the family slots are unchanged
 
 ## 0.0.59
 
-### `@yanlinglabs/winter-web`: date filters, a page's title and links, binary bytes
+### `winter-web`: date filters, a page's title and links, binary bytes
 
 All additive; nothing an existing host does changes.
 
@@ -2069,7 +2069,7 @@ All additive; nothing an existing host does changes.
 
 ## 0.0.58
 
-### New package: `@yanlinglabs/winter-web`
+### New package: `winter-web`
 
 Winter's web tools as a standalone library (`packages/web`) for any Node or Bun host: ESM, Node >= 20
 and Bun >= 1.3, **no runtime dependencies**, on npm and GitHub Packages. The runtime's own WebSearch
@@ -2105,7 +2105,7 @@ and WebFetch now import it, so there is one copy of the code. See its README for
 
 ### Release wiring
 
-- `@yanlinglabs/winter-web` is published to both registries (npm by closure: the runtime depends on it).
+- `winter-web` is published to both registries (npm by closure: the runtime depends on it).
 - `scripts/web-pack-closure.ts` packs it alone, installs it offline (exactly one package) and runs
   `scripts/web-node-probe.mjs` from the install under Node and Bun -- in `bun test` under CI and as a
   BLOCKING release step. A new `web-node` CI job runs its suite under Node 24 and probes the build
@@ -2155,13 +2155,13 @@ dialect sends:
 
 ### The provider packages are a supported library for a host's own agent loop
 
-`@yanlinglabs/winter-provider-runtime` and `@yanlinglabs/winter-provider-catalog` are now a supported
+`winter-provider-runtime` and `winter-provider-catalog` are now a supported
 public API for a host that drives `streamTurn` itself, in process, under Node 18+ or Bun. Both READMEs
 list the supported surface and the versioning rules: additive changes in any release; anything that can
 break a host only under a "Breaking for provider-package hosts" heading here, after a release of
 deprecation; pin both packages to the same exact version. `stripOpaque` is part of that surface.
 
-- **No sdk, no binary.** `provider-runtime` no longer depends on `@yanlinglabs/winter-agent-sdk` (whose
+- **No sdk, no binary.** `provider-runtime` no longer depends on `winter-agent-sdk` (whose
   optional dependency is the ~71 MB darwin-arm64 `winter` binary). It depends on the catalog alone. A
   release gate (`scripts/provider-pack-closure.ts`) packs both packages, installs them offline into an
   empty project, refuses any other package in the tree, any binary and any compiled import of the sdk,
@@ -3273,7 +3273,7 @@ unpriced.
 
 ### MCP OAuth (WS-25)
 
-- New public subpath `@yanlinglabs/winter-agent-runtime/mcp-auth` (main-thread safe) for the HOST that
+- New public subpath `winter-agent-runtime/mcp-auth` (main-thread safe) for the HOST that
   owns MCP sign-ins: `startMcpOAuthLogin` (discovery incl. RFC 9728 and the legacy metadata-less
   fallback, registration pre-registered > CIMD (when advertised) > DCR, PKCE S256, a loopback listener
   bound and registered as the same `http://127.0.0.1:<port>/callback`, a 32-byte `state` checked before
@@ -3283,7 +3283,7 @@ unpriced.
   registration is kept unless `forgetClient`), `mcpOAuthAccountId` (the Keychain key: sha256 of the
   canonical server URL), the two record types and their codec (an unknown `v` is refused typed), the
   `McpOAuthStore` seam, `validateMcpOAuthConfig`, and `WINTER_MCP_CLIENT_METADATA_URL`
-  (`https://yanlinglabs.com/winter/oauth-client.json`).
+  (the address in `packages/runtime/src/mcp-auth/constants.ts`).
 - Every auth request goes through one policy: HTTPS except a literal loopback address, literal
   private/link-local addresses refused, no cross-origin redirects, size caps (over `boundedFetch`).
 - Remote (`http`/`sse`) MCP servers without a static `Authorization` header connect with a READ-ONLY
@@ -3425,7 +3425,7 @@ unpriced.
 - **A discovery-cached MCP server becomes `connected` at its first live call.** It used to stay `cached` with a
   live connection behind it, so a tool-list change it announced was parked forever and `RefreshMcpTools` and
   the resource tools refused it.
-- **New public subpath `@yanlinglabs/winter-agent-runtime/mcp-client`**: `connectMcpServer`,
+- **New public subpath `winter-agent-runtime/mcp-client`**: `connectMcpServer`,
   `ConnectedMcpClient`, `McpConnectError` (+ its codes, the tool/resource shapes, `resolveVersionNegotiation`)
   and `createElicitationAsker` -- the runtime's own MCP client, for a host that talks to MCP servers itself.
   Its `ConnectMcpServerOptions` is the host-shaped subset (`name`, a stdio/http/sse `config`,
@@ -3473,7 +3473,7 @@ context-overflow recovery, Console bearer auth); prompt caching holds across eff
 effort on Opus 5/5.5, Fable 5.1 and GPT-6), tool changes (Anthropic tool additions/removals/redefinitions,
 OpenAI `tool_search`/`additional_tools`/`allowed_tools`) and model switches; every model's reasoning state
 moves into the provider-state sidecar (the transcript becomes provider-neutral); the runtime ships as a
-publishable package, `@yanlinglabs/winter-agent-runtime`, with an embedded (in-process Worker) entry.
+publishable package, `winter-agent-runtime`, with an embedded (in-process Worker) entry.
 
 ### Release CI
 
@@ -3482,7 +3482,7 @@ publishable package, `@yanlinglabs/winter-agent-runtime`, with an embedded (in-p
 
 ### Embedded runtime (WS-23)
 
-- The runtime is published as `@yanlinglabs/winter-agent-runtime`. `runEmbeddedSession` (and its Bun
+- The runtime is published as `winter-agent-runtime`. `runEmbeddedSession` (and its Bun
   Worker entry, `./embedded-host`) runs one session in-process with no process globals: argv, env,
   stdio and exit are parameters, and `main.ts` is a thin wrapper over the same function.
 - Every child spawn (stdio MCP servers, the workflow worker, Bash, Monitor, hooks) takes the session cwd

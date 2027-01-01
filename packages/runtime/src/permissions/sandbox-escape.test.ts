@@ -75,7 +75,7 @@ describe("a matching allow RULE runs an escape with no prompt", () => {
   for (const mode of ["default", "acceptEdits", "dontAsk", "auto", "plan"] as const) {
     test(`mode ${mode}: \`gh repo view\` under Bash(gh repo:*) is allowed by the rule`, async () => {
       const h = harness(mode, [rule("Bash(gh repo:*)", "allow")]);
-      const record = await evaluate(escape("gh repo view yanlingLabs/winter"), h.ctx);
+      const record = await evaluate(escape("gh repo view waifucave/moss"), h.ctx);
       expect(record).toMatchObject({ decision: "allow", mechanism: "rule" });
       expect(h.prompts).toHaveLength(0);
       expect(h.classified).toHaveLength(0);

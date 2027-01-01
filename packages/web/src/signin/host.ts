@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Moved from MOSS's sign-in plugin (its host half), with the host's names
+// MIT License, Copyright (c) 2026 waifucave. Moved from MOSS's sign-in plugin (its host half), with the host's names
 // and runner passed in.
 //
 // What a host calls after a site refused a video, its page or its captions without the person's sign-in: it wants one, or
