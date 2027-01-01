@@ -117,9 +117,10 @@ describe("the seed is fully replaced", () => {
     // Each surface's own default: the API page says medium, the Codex catalogue low.
     expect(api.reasoning!.defaultEffort).toBe("medium");
     expect(codex.reasoning!.defaultEffort).toBe("low");
-    // configuration_update is documented for the API's GPT-6 family; on the Codex backend it stays probe-gated.
+    // Both the Responses guide and Codex's own model metadata list effort updates for Sol 6.1.
     expect(api.reasoning!.perMessageEffort?.value).toEqual({ item: "configuration_update" });
-    expect(codex.reasoning!.perMessageEffort).toBeUndefined();
+    expect(codex.reasoning!.perMessageEffort?.value).toEqual({ item: "configuration_update" });
+    expect(codex.reasoning!.perMessageEffort?.sourceRef).toContain("models-manager/models.json");
     // Cached input is 5% of input on this model (0.1), not gpt-6-sol's 10% (0.2); Codex stays unpriced.
     // 2026-11-18: the page's over-272K surcharge (2x input and cache rates, 1.5x output) rides as one tier.
     expect(api.pricing!.value).toEqual({

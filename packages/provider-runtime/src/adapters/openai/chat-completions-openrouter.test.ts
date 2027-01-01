@@ -41,6 +41,58 @@ function body(req: TurnRequest, descriptor = SONNET, anthropicCacheControl = tru
   return buildChatBody(req, resolveReasoning(req, descriptor), descriptor, false, { anthropicCacheControl, replayReasoningDetails: true }) as never;
 }
 
+describe("OpenRouter Chat Completions mid-conversation changes", () => {
+  test("a content-less update keeps the request effort and prior inputs intact on listed models", () => {
+    for (const model of [SOL, row("openrouter/openai/gpt-6.3-astra"), row("openrouter/anthropic/claude-fable-5.2")]) {
+      const request = (messages: ProviderMessageLike[]) => {
+        const req: TurnRequest = { model: model.upstreamId, messages, effort: "high" };
+        return buildChatBody(req, resolveReasoning(req, model), model, false, { reasoningParameter: "reasoning-object" });
+      };
+      const history: ProviderMessageLike[] = [{ role: "user", content: "one" }, { role: "assistant", content: "ok" }];
+      const before = request(history);
+      const update = (effort: string): ProviderMessageLike => ({ role: "system", content: [], outputConfig: { effort } });
+      const after = request([...history, update("medium"), update("low"), { role: "user", content: "two" }]);
+      expect(after["reasoning"]).toEqual({ effort: "high" });
+      expect(after["reasoning"]).toEqual(before["reasoning"]);
+      const wire = after["messages"] as unknown[];
+      expect(JSON.stringify(wire.slice(0, 2))).toBe(JSON.stringify(before["messages"]));
+      expect(wire.slice(2)).toEqual([{ role: "system", content: "", configuration_update: { reasoning: { effort: "low" } } }, { role: "user", content: "two" }]);
+      if (model.upstreamId.startsWith("anthropic/")) expect(() => request([update("none")])).toThrow(/supported effort/);
+    }
+    expect(row("openrouter/openai/gpt-6.2-sol-pro").reasoning?.perMessageEffort).toBeUndefined();
+    expect(row("openrouter/anthropic/claude-sonnet-5").reasoning?.perMessageEffort).toBeUndefined();
+  });
+
+  test("each client reveal appends a definition after the previously loaded tools", () => {
+    const tool = (name: string) => ({ name, description: name, inputSchema: { type: "object" } });
+    const result = (name: string): ProviderMessageLike => {
+      const block = { type: "tool_result" as const, tool_use_id: name, content: name, loadedTools: [name] };
+      return { role: "tool", content: [block] };
+    };
+    const render = (names: string[], messages: ProviderMessageLike[]) => {
+      const req = consumerRequest(messages, { tools: names.map(tool) });
+      return buildChatBody(req, resolveReasoning(req, SONNET), SONNET, false)["tools"] as unknown[];
+    };
+    const first = render(["ToolSearch", "Z"], []);
+    const second = render(["B", "ToolSearch", "Z"], [result("B")]);
+    const third = render(["A", "B", "ToolSearch", "Z"], [result("B"), result("A"), result("B")]);
+    expect(JSON.stringify(second.slice(0, 2))).toBe(JSON.stringify(first));
+    expect(JSON.stringify(third.slice(0, 3))).toBe(JSON.stringify(second));
+    expect(third.at(-1)).toMatchObject({ function: { name: "A" } });
+  });
+
+  test("Meta Chat accepts a later developer message and routing key without changing the leading system", () => {
+    const model = row("meta/muse-spark-1.3");
+    const req: TurnRequest = { model: model.upstreamId, cacheKey: "group", system: "initial", messages: [{ role: "user", content: "one" }, { role: "system", content: "Use Celsius" }] };
+    const wire = buildChatBody(req, resolveReasoning(req, model), model, false);
+    expect(wire["prompt_cache_key"]).toMatch(/^[a-f0-9]{64}$/);
+    const routed = buildChatBody({ ...req, model: SOL.upstreamId, cacheKey: "child", cacheGroup: "group" }, resolveReasoning(req, SOL), SOL, false);
+    expect(routed["session_id"]).toBe(wire["prompt_cache_key"]);
+    expect(routed["prompt_cache_key"]).toBeUndefined();
+    expect(wire["messages"]).toEqual([{ role: "system", content: "initial" }, { role: "user", content: "one" }, { role: "developer", content: "Use Celsius" }]);
+  });
+});
+
 describe("W1: Anthropic cache_control through OpenRouter", () => {
   test("gated on OpenRouter + an anthropic/* upstream id + promptCaching evidence", () => {
     expect(openRouterAnthropicCaching("openrouter", SONNET)).toBe(true);

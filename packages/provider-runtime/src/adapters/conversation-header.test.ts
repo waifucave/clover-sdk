@@ -35,9 +35,20 @@ async function send(adapterId: string, providerId: string, model: string, over: 
 }
 
 describe("conversationIdHeader", () => {
-  test("Cloudflare and Vercel name x-session-affinity and the OpenCode providers x-opencode-session; no other provider names one", () => {
+  test("only the documented Cloudflare, Vercel, OpenCode and TokenHub routes name a session header", () => {
     const named = catalog.providers.filter((p) => p.conversationIdHeader !== undefined).map((p) => [p.id, p.conversationIdHeader]);
-    expect(named).toEqual([["cloudflare-workers-ai", "x-session-affinity"], ["opencode", "x-opencode-session"], ["opencode-go", "x-opencode-session"], ["opencode-go-anthropic", "x-opencode-session"], ["vercel-ai-gateway", "x-session-affinity"]]);
+    expect(named).toEqual([["cloudflare-workers-ai", "x-session-affinity"], ["opencode", "x-opencode-session"], ["opencode-go", "x-opencode-session"], ["opencode-go-anthropic", "x-opencode-session"], ["tencent-tokenhub", "x-session-id"], ["vercel-ai-gateway", "x-session-affinity"]]);
+  });
+
+  test("the China TokenHub Chat route sends a stable opaque session ID", async () => {
+    const seen = recordHeaders();
+    for (const provider of ["tencent-tokenhub", "tencent-tokenhub", "tencent-tokenhub-intl"]) {
+      await send("winter.openai-chat-completions", provider, "hy4", { cacheKey: "fixture session" });
+    }
+    expect(seen).toHaveLength(3);
+    expect(seen[0]!["x-session-id"]).toMatch(/^[a-f0-9]{64}$/);
+    expect(seen[1]!["x-session-id"]).toBe(seen[0]!["x-session-id"]);
+    expect(seen[2]!["x-session-id"]).toBeUndefined();
   });
 
   test("Chat Completions: the cache key rides in x-opencode-session beside the runtime's own user agent", async () => {

@@ -794,6 +794,8 @@ export function isNamedEffort(value: unknown): value is (typeof NAMED_EFFORTS)[n
 export interface ModelWireFeatures {
   /** `reasoning.perMessageEffort`: an effort change rides a `system` marker while the top-level value stays frozen. */
   perMessageEffort?: true;
+  /** Claude Opus 5 and Haiku 5.5 reject effort markers when thinking is off. */
+  effortNeedsThinking?: true;
   /** `deferredToolLoading`: every deferred tool is declared up front with `defer_loading: true`, and ToolSearch surfaces one by reference. */
   deferredToolLoading?: true;
   /** `midConversationSystem`: a reminder whose renderer opted in rides as a `role: "system"` message after the user turn it follows. */
@@ -803,7 +805,7 @@ export interface ModelWireFeatures {
    * epoch, context/tool-epoch.ts): `"inline"` -- Anthropic by value and by reference
    * (`inlineToolDefinitions`); `"reference"` -- Anthropic by reference only (`midConversationToolChanges`).
    */
-  toolChanges?: "inline" | "reference";
+  toolChanges?: "inline" | "reference" | "addition-only";
   /** WS-23 (midconv): OpenAI's client-executed `tool_search` stands in for Winter's ToolSearch (`clientToolSearch`). */
   clientToolSearch?: true;
   /** WS-23 (midconv): OpenAI's `additional_tools` input item adds or redefines a tool mid-conversation (`additionalToolsItem`). */
@@ -9262,9 +9264,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (typeof live === "number" || featureRejected("per-message-effort")) return plain;
     const described = currentModelDescription();
     if (described?.wire?.perMessageEffort !== true) return plain;
+    if (described.wire.effortNeedsThinking && config.thinking?.type === "disabled") return plain;
     const vocabulary = described.efforts ?? [];
-    const accepts = (effort: string): boolean => vocabulary.includes(effort);
     const key = currentProviderIdentity?.modelKey ?? currentModel;
+    // OpenRouter accepts "none" as a request-level switch on some Claude rows,
+    // but rejects it inside configuration_update. Keep those transitions top-level.
+    const accepts = (effort: string): boolean => vocabulary.includes(effort) && !(effort === "none" && key?.startsWith("openrouter/anthropic/"));
     const owns = ownedBy(key);
     if (frozenEffort === undefined || frozenEffort.modelKey !== key) {
       // WS-23 (reasoning-state): this model's OWN frozen value when its replies recorded one -- a resume,
@@ -9767,6 +9772,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     const wire = currentModelDescription()?.wire;
     if (wire?.toolChanges === "inline") return { mechanism: "anthropic-inline", caps: {} };
     if (wire?.toolChanges === "reference") return { mechanism: "anthropic-reference", caps: {} };
+    if (wire?.toolChanges === "addition-only") return { mechanism: "anthropic-reference", caps: { additionOnly: true } };
     const additionalTools = wire?.additionalToolsItem === true;
     const allowedTools = wire?.allowedToolsChoice === true && !featureRejected("allowed-tools");
     if (additionalTools || allowedTools) return { mechanism: "openai", caps: { additionalTools, allowedTools } };
@@ -9828,7 +9834,7 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (chosen === undefined) return { tools: live };
     const { mechanism, caps } = chosen;
     const modelKey = currentProviderIdentity?.modelKey ?? currentModel;
-    const optIn = mechanism !== "openai" ? { optIn: true as const } : {};
+    const optIn = mechanism !== "openai" && !caps.additionOnly ? { optIn: true as const } : {};
     // A byte-exact fork sends its parent's tools verbatim (`providerToolSpecs`) and replays the parent's
     // change entries as they stand; it never starts or extends an epoch of its own.
     if (exactRequestLayout !== undefined) {

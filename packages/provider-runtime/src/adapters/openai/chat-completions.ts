@@ -55,6 +55,7 @@ import { frameRefusalFor } from "../vendor-errors.ts";
 import { chatThinkingFields, chatThinkingNeedsNoEffort, withoutLevelOnSwitch } from "./thinking-switch.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { gatewayCostUsd, reportedCostUsd } from "../../reported-cost.ts";
+import { wireConversationId } from "../../identity.ts";
 import { streamFailure } from "../../errors.ts";
 import { parseSse } from "../../sse.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
@@ -517,7 +518,7 @@ function foldIntoLastToolMessage(out: unknown[], trailing: readonly ContentBlock
 export function mapChatMessages(
   messages: readonly ProviderMessageLike[],
   replayExposedReasoning: boolean,
-  opts: { toolResultImages?: ChatToolResultImages; replayReasoningDetails?: boolean; replayToolCallExtraContent?: boolean; replayThinkChunks?: boolean; replayEncryptedReasoning?: boolean; exposedReasoningField?: ChatExposedReasoningField } = {},
+  opts: { toolResultImages?: ChatToolResultImages; replayReasoningDetails?: boolean; replayToolCallExtraContent?: boolean; replayThinkChunks?: boolean; replayEncryptedReasoning?: boolean; exposedReasoningField?: ChatExposedReasoningField; openRouterEfforts?: readonly string[]; developerMessages?: boolean } = {},
 ): unknown[] {
   const mode = opts.toolResultImages ?? "follow-up";
   const out: unknown[] = [];
@@ -535,6 +536,20 @@ export function mapChatMessages(
   };
   for (const [messageIndex, message] of messages.entries()) {
     const blocks = asBlocks(message.content);
+    if (message.role === "system" && opts.developerMessages && !message.outputConfig && !message.toolChanges) {
+      out.push({ role: "developer", content: userContentParts(blocks, decorationText(message)).content });
+      continue;
+    }
+    if (message.role === "system" && message.outputConfig !== undefined && opts.openRouterEfforts !== undefined) {
+      const { effort } = message.outputConfig;
+      if (!opts.openRouterEfforts.includes(effort) || message.content.length > 0) {
+        throw capabilityRefusal("OpenRouter effort changes require an empty system message and a supported effort");
+      }
+      // Only the last of two adjacent updates can affect the next turn.
+      if ((out.at(-1) as WirePart | undefined)?.["configuration_update"] !== undefined) out.pop();
+      out.push({ role: "system", content: "", configuration_update: { reasoning: { effort } } });
+      continue;
+    }
 
     if (message.role === "tool") {
       // An annotation on a tool message PREFIXES the result's own content (round 3). It cannot be a
@@ -686,6 +701,25 @@ function renameExposedReasoning(message: unknown): unknown {
 
 export function mapChatTools(tools: TurnRequest["tools"]): unknown[] {
   return (tools ?? []).map((tool) => ({ type: "function", function: { name: tool.name, description: tool.description, parameters: tool.inputSchema } }));
+}
+
+// OpenRouter Chat reveals a client-loaded tool by resending its plain definition.
+// Keep unrevealed schemas local: accounts outside the rollout strip defer_loading
+// and would send everything. Append revealed definitions in first-load order.
+// https://openrouter.ai/docs/guides/features/server-tools/tool-search
+function openRouterTools(req: TurnRequest): TurnRequest["tools"] {
+  if (!req.tools?.length) return req.tools;
+  const order = new Map<string, number>();
+  for (const message of req.messages) {
+    if (typeof message.content === "string") continue;
+    for (const block of message.content) {
+      if (block.type !== "tool_result") continue;
+      const loaded = (block as { loadedTools?: unknown }).loadedTools;
+      if (Array.isArray(loaded)) for (const name of loaded) if (typeof name === "string" && !order.has(name)) order.set(name, order.size);
+    }
+  }
+  if (!order.size) return req.tools;
+  return [...req.tools].sort((a, b) => (order.get(a.name) ?? -1) - (order.get(b.name) ?? -1));
 }
 
 /** Whether the body itself says not to think. A host's "off" that no field carries leaves the model thinking. */
@@ -894,7 +928,17 @@ export function buildChatBody(
   } = {},
 ): Record<string, unknown> {
   const messages: unknown[] = [];
-  const mapped = mapChatMessages(req.messages, replayExposedReasoning, opts);
+  const providerId = opts.providerId ?? descriptor?.providerId ?? "";
+  const update = descriptor?.reasoning?.perMessageEffort?.value;
+  // OpenRouter translates this extension to the upstream model's own effort mechanism.
+  // https://openrouter.ai/docs/guides/best-practices/reasoning-tokens
+  const mapped = mapChatMessages(req.messages, replayExposedReasoning, {
+    ...opts,
+    ...(providerId === "openrouter" && descriptor?.reasoning && update && "item" in update && update.item === "configuration_update"
+      ? { openRouterEfforts: descriptor.reasoning.efforts.filter((e) => e !== "none" || !descriptor.upstreamId.startsWith("anthropic/")) }
+      : {}),
+    developerMessages: providerId === "meta" && descriptor?.midConversationSystem?.value === true,
+  });
   // 0.0.56 (W1): Anthropic's cache breakpoints through OpenRouter, only when the caller asked for the
   // cache layout (`systemBlocks`) and the row documents caching (see `openRouterAnthropicCaching`).
   if (opts.anthropicCacheControl === true && req.systemBlocks !== undefined) {
@@ -910,8 +954,7 @@ export function buildChatBody(
     if (req.system !== undefined && req.system.length > 0) messages.push({ role: "system", content: req.system });
     messages.push(...mapped);
   }
-  const tools = mapChatTools(req.tools);
-  const providerId = opts.providerId ?? descriptor?.providerId ?? "";
+  const tools = mapChatTools(providerId === "openrouter" ? openRouterTools(req) : req.tools);
   const budget = outputBudgetFor(req.maxOutputTokens, providerId, descriptor);
   // A host that answers with a small default of its own when no limit is asked (`./hosts.ts`).
   const budgetField = budgetFieldFor(providerId, descriptor);
@@ -938,6 +981,7 @@ export function buildChatBody(
     // Mistral's cache is asked for by name: "Set the same `prompt_cache_key` on requests that are likely to
     // share a prefix" (https://docs.mistral.ai/inference/conversations/advanced/prompt-caching).
     ...(providerId === "mistral" && req.cacheKey !== undefined ? { prompt_cache_key: req.cacheGroup ?? req.cacheKey } : {}),
+    ...((providerId === "meta" || providerId === "tencent-tokenhub") && descriptor?.promptCacheKey?.value && req.cacheKey ? { prompt_cache_key: wireConversationId(req.cacheGroup ?? req.cacheKey) } : {}),
   };
 }
 

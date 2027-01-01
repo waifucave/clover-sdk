@@ -101,13 +101,15 @@ function expectPrefix(a: ResponsesFakeRequest, b: ResponsesFakeRequest): void {
 const reply = (text: string): ResponsesFakeAnswer => ({ items: [{ type: "text", text }] });
 
 describe("OpenAI `configuration_update` through the engine and the Responses adapter (WS-23 midconv item 1)", () => {
-  test("the catalog: openai/gpt-6-{astra,sol,luna} record the item; codex-oauth and azure do not (the probe decides)", () => {
-    const catalog = fakeResponsesCatalog("openai", "http://127.0.0.1:1", ["openai/gpt-6-astra", "openai/gpt-6-sol", "openai/gpt-6-luna", "codex-oauth/gpt-6-astra", "openai/gpt-5.6"]);
+  test("the catalog keeps the Codex model list separate from OpenAI and Azure", () => {
+    const catalog = fakeResponsesCatalog("openai", "http://127.0.0.1:1", ["openai/gpt-6-astra", "openai/gpt-6-sol", "openai/gpt-6-luna", "codex-oauth/gpt-6-astra", "codex-oauth/gpt-6-luna", "azure-openai/gpt-6-astra", "openai/gpt-5.6"]);
     const pme = (key: string): unknown => catalog.models.find((m) => m.key === key)?.reasoning?.perMessageEffort?.value;
     expect(pme("openai/gpt-6-astra")).toEqual({ item: "configuration_update" });
     expect(pme("openai/gpt-6-sol")).toEqual({ item: "configuration_update" });
     expect(pme("openai/gpt-6-luna")).toEqual({ item: "configuration_update" });
-    expect(pme("codex-oauth/gpt-6-astra")).toBeUndefined();
+    expect(pme("codex-oauth/gpt-6-astra")).toEqual({ item: "configuration_update" });
+    expect(pme("codex-oauth/gpt-6-luna")).toBeUndefined();
+    expect(pme("azure-openai/gpt-6-astra")).toBeUndefined();
     expect(pme("openai/gpt-5.6")).toBeUndefined();
   });
 

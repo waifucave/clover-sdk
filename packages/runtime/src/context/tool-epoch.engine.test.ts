@@ -100,6 +100,24 @@ const changesOf = (req: ProviderRequest) => req.messages.flatMap((m, at) => (m.t
 const isPrefix = (a: ProviderRequest, b: ProviderRequest): boolean => JSON.stringify(b.messages.slice(0, a.messages.length)) === JSON.stringify(a.messages);
 
 describe("the tool epoch, by reference (a row with `midConversationToolChanges`)", () => {
+  test("addition-only references preserve the prefix until a withdrawal rebuilds the list", async () => {
+    addTool("zz_midconv_first");
+    const { requests } = await drive({
+      describe: { wire: { deferredToolLoading: true, toolChanges: "addition-only" } },
+      steps: [{ user: "one" }, { act: () => addTool("aa_midconv_late") }, { user: "two" }, { act: () => dropTool("zz_midconv_first") }, { user: "three" }],
+    });
+    expect(requests).toHaveLength(3);
+    const [first, second, third] = requests as [ProviderRequest, ProviderRequest, ProviderRequest];
+    expect(isPrefix(first, second)).toBe(true);
+    expect(JSON.stringify(second.tools!.slice(0, first.tools!.length))).toBe(JSON.stringify(first.tools));
+    expect(second.tools!.at(-1)).toMatchObject({ name: "aa_midconv_late", deferLoading: true });
+    expect(changesOf(second)[0]?.add).toEqual([{ type: "reference", name: "aa_midconv_late" }]);
+    expect(second.toolChanges).toBeUndefined();
+    expect(changesOf(third)).toEqual([]);
+    expect(names(third)).not.toContain("zz_midconv_first");
+    expect(names(third)).toContain("aa_midconv_late");
+  });
+
   test("a late tool is declared deferred AFTER the frozen list and announced by reference; a withdrawn one is removed; `tools` never re-sorts; every request prefixes the next", async () => {
     addTool("zz_midconv_a");
     addTool("zz_midconv_b");

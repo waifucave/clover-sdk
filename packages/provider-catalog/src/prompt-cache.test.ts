@@ -45,6 +45,17 @@ describe("promptCacheLifeOf", () => {
 });
 
 describe("the shipped records", () => {
+  test("model-specific search exclusions override the general GPT-5.4 floor, independently of retention", () => {
+    for (const key of ["openai/gpt-5.4-nano", "azure-openai/gpt-5.4-nano", "openai/gpt-5.5-pro"]) {
+      expect(row(key).clientToolSearch).toBeUndefined();
+      expect(row(key).additionalToolsItem).toBeUndefined();
+      expect(row(key).allowedToolsChoice?.value).toBe(true);
+    }
+    expect(row("openai/gpt-5.4-pro").clientToolSearch?.value).toBe(true);
+    expect(row("openai/gpt-5.5-pro").promptCache?.value).toEqual(row("openai/gpt-5.5").promptCache!.value);
+    for (const id of ["gpt-5-pro", "gpt-5.2-pro", "gpt-5.4-pro"]) expect(row(`openai/${id}`).promptCaching).toBeUndefined();
+  });
+
   test("every Claude and OpenAI row that caches has one, so a new model isn't forgotten", () => {
     const without = models.filter((m) => ["anthropic", "console", "openai", "codex-oauth"].includes(m.providerId) && m.promptCache === undefined && (m.promptCaching?.value === true || m.providerId === "codex-oauth"));
     expect(without.map((m) => m.key)).toEqual([]);

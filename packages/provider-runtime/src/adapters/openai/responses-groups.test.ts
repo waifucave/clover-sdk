@@ -49,6 +49,12 @@ describe("top-level tool groups on the Responses API", () => {
     expect(input.find((i) => i["type"] === "function_call")).toEqual({ type: "function_call", call_id: "c1", name: "functions__exec", arguments: '{"code":"1"}' });
   });
 
+  test("disabling every tool leaves the original namespaces intact", () => {
+    const restricted = body(grouped(), { allowedTools: [] });
+    expect(restricted["tool_choice"]).toBe("none");
+    expect(JSON.stringify(restricted["tools"])).toBe(JSON.stringify(body(grouped())["tools"]));
+  });
+
   test("a request that forces one tool sends every name flat", () => {
     expect((body(grouped(), { toolChoice: { type: "tool", name: "functions__exec" } })["tools"] as Array<{ type: string }>).every((t) => t.type === "function")).toBe(true);
   });
