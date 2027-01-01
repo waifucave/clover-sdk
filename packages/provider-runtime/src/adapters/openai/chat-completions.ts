@@ -981,7 +981,7 @@ export function buildChatBody(
     // Mistral's cache is asked for by name: "Set the same `prompt_cache_key` on requests that are likely to
     // share a prefix" (https://docs.mistral.ai/inference/conversations/advanced/prompt-caching).
     ...(providerId === "mistral" && req.cacheKey !== undefined ? { prompt_cache_key: req.cacheGroup ?? req.cacheKey } : {}),
-    ...(providerId === "meta" && descriptor?.promptCacheKey?.value && req.cacheKey ? { prompt_cache_key: wireConversationId(req.cacheGroup ?? req.cacheKey) } : {}),
+    ...((providerId === "meta" || providerId === "tencent-tokenhub") && descriptor?.promptCacheKey?.value && req.cacheKey ? { prompt_cache_key: wireConversationId(req.cacheGroup ?? req.cacheKey) } : {}),
   };
 }
 

@@ -3972,11 +3972,12 @@
     {
       "id": "tencent-tokenhub",
       "displayName": "Tencent TokenHub China (OpenAI dialect)",
+      "conversationIdHeader": "x-session-id",
       "protocols": [
         "openai-chat-completions",
         "openai-responses"
       ],
-      "$comment": "Tencent's current first-party Hunyuan (Hy) surface, China site — the successor of the old Hunyuan platform (`tencent`, shutting down 2026-09-30).",
+      "$comment": "Tencent's current first-party Hunyuan (Hy) surface, China site — the successor of the old Hunyuan platform (`tencent`, shutting down 2026-09-30). Chat Completions session affinity and prompt_cache_key documented at https://cloud.tencent.com/document/product/1823/131410 (2027-01-01).",
       "authKinds": [
         "api-key"
       ],

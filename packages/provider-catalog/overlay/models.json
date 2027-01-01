@@ -57185,6 +57185,13 @@
         "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
         "confidence": "declared",
         "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/135872 — TokenHub China Chat Completions accepts prompt_cache_key on cache-enabled models listed at https://cloud.tencent.com/document/product/1823/130051. Pair with X-Session-ID per https://cloud.tencent.com/document/product/1823/131410."
       }
     },
     {
@@ -57302,6 +57309,13 @@
         "sourceRef": "https://cloud.tencent.com/document/product/1823/130055 (read 2026-12-29), online inference, CNY per 1M tokens, list price (Hy4 is billed at half until 2026-12-31); USD = CNY x 0.149",
         "confidence": "declared",
         "observedAt": "2026-12-29T18:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/135872 — TokenHub China Chat Completions accepts prompt_cache_key on cache-enabled models listed at https://cloud.tencent.com/document/product/1823/130051. Pair with X-Session-ID per https://cloud.tencent.com/document/product/1823/131410."
       }
     },
     {
@@ -57441,7 +57455,14 @@
         "tool_choice.any",
         "tool_choice.tool"
       ],
-      "status": "candidate"
+      "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://cloud.tencent.com/document/product/1823/135872 — TokenHub China Chat Completions accepts prompt_cache_key on cache-enabled models listed at https://cloud.tencent.com/document/product/1823/130051. Pair with X-Session-ID per https://cloud.tencent.com/document/product/1823/131410."
+      }
     },
     {
       "key": "tencent-tokenhub/hunyuan-role-latest",
