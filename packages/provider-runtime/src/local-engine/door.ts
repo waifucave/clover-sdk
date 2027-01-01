@@ -27,6 +27,9 @@ export interface LocalPicture { mediaType: string; data: string }
 export interface LocalEngineDoorOptions {
   /** The picture a mark names, base64; undefined: there is none, or it can't be read. */
   picture?(name: string): Promise<LocalPicture | undefined>;
+  /** The model is loaded and has a request of this chat (`addressOf`), which it reads now: its answer's first word can be a minute away. Any
+   *  request of the chat, so a host that means one of them has to know which are its own. */
+  sent?(chat: string | undefined): void;
 }
 
 /** What stands in a message's text for a picture: `name` is the host's own, and hard to guess (letters, digits, `-` and `_`, 16 to 64). */
@@ -123,6 +126,10 @@ export async function openLocalEngineDoor(engine: LocalEngine, o: LocalEngineDoo
         done();
       });
       left.signal.addEventListener("abort", () => { up.destroy(); done(); }, { once: true });
+      up.once("finish", () => {
+        if (over) return;
+        try { o.sent?.(chat); } catch { /* the host's own */ }
+      });
       up.end(body);
     });
   };
