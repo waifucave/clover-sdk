@@ -77477,6 +77477,20 @@
         "tool_choice.tool"
       ],
       "status": "candidate",
+      "deferredToolLoading": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://api-docs.deepseek.com/guides/tool_calls/ — Flash on Messages keeps defer_loading schemas outside the prefix. Load via tool_result.tool_reference or a system tool_addition reference. Addition only, no inline definitions, removals or server web tools."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://api-docs.deepseek.com/api/list-models/ — Flash declares in-history system_prompt_update and addition-only tool_update for anthropic_messages. See https://api-docs.deepseek.com/guides/anthropic_api/ for placement."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",

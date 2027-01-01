@@ -1203,6 +1203,14 @@ function assertToolChanges(req: TurnRequest, descriptor: WinterModelDescriptor |
     if (message.toolChanges === undefined) continue;
     const key = descriptor?.key ?? req.model;
     if (message.role !== "system") throw capabilityRefusal("mid-conversation tool changes ride only a `role: \"system\"` message");
+    // https://api-docs.deepseek.com/guides/tool_calls/ — Flash only, no beta or removal block.
+    if (descriptor?.key === "deepseek-anthropic/deepseek-flash" && descriptor.deferredToolLoading?.value && descriptor.midConversationSystem?.value) {
+      const deferred = new Set(req.tools?.filter((tool) => tool.deferLoading).map((tool) => tool.name));
+      if (message.toolChanges.remove.length || message.toolChanges.add.some((a) => a.type !== "reference" || !deferred.has(a.name))) {
+        throw capabilityRefusal(`model "${key}" only supports adding references to declared deferred tools`);
+      }
+      continue;
+    }
     if (descriptor?.midConversationToolChanges === undefined && descriptor?.inlineToolDefinitions === undefined) {
       throw capabilityRefusal(`model "${key}" documents no mid-conversation tool changes (no \`midConversationToolChanges\` / \`inlineToolDefinitions\` evidence), so a \`tool_addition\` / \`tool_removal\` is refused before the request rather than sent and rejected upstream`);
     }

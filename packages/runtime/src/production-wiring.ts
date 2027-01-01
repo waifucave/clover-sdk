@@ -723,6 +723,8 @@ export function describeCatalogModel(catalog: WinterCatalog, model: string, prov
     // WS-23 (midconv): the tool epoch's mechanism. By value subsumes by reference (the inline beta "covers
     // all reference-based changes"), so a row with both reads as inline.
     ...(row.inlineToolDefinitions !== undefined ? { toolChanges: "inline" as const } : row.midConversationToolChanges !== undefined ? { toolChanges: "reference" as const } : {}),
+    // Flash documents addition-only references on Messages, without either Claude beta.
+    ...(row.key === "deepseek-anthropic/deepseek-flash" && row.deferredToolLoading?.value && row.midConversationSystem?.value ? { toolChanges: "addition-only" as const } : {}),
     // WS-23 (midconv): OpenAI's client tool search, `additional_tools` and `allowed_tools`.
     ...(row.clientToolSearch?.value === true ? { clientToolSearch: true as const } : {}),
     ...(row.additionalToolsItem?.value === true ? { additionalToolsItem: true as const } : {}),
