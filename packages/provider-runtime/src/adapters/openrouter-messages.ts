@@ -101,5 +101,5 @@ function refusesMessages({ status, message }: ProviderError): string | undefined
   if (status === 405 || status === 501) return "operation";
   if ((status === 400 || status === 404 || status === 503) && NO_PROVIDER.test(message)) return "no_provider";
   if (status === 404) return "not_found";
-  return status === 400 && /\bdefer_loading\b|able to reveal|\bblock_binding\b/i.test(message) ? "part" : undefined;
+  return status === 400 && /\bdefer_loading\b|able to reveal|\bblock_binding: ?extra inputs/i.test(message) ? "part" : undefined;
 }

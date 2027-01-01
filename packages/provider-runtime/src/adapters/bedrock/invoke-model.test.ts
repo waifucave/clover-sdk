@@ -263,7 +263,6 @@ describe("where InvokeModel isn't served", () => {
   test("a part of the request that isn't known there means Converse in the same turn, without a try at mending the conversation", async () => {
     for (const message of [
       "messages.0: a system message cannot be the first entry in messages",
-      "messages.2.output_config: Extra inputs are not permitted",
       'messages.2.role: Input should be \'user\' or \'assistant\'',
       "tools.1.defer_loading: Extra inputs are not permitted",
       "messages.2.content.0.tool_result.content.0: Input tag 'tool_reference' found using 'type' does not match any of the expected tags",
@@ -275,6 +274,14 @@ describe("where InvokeModel isn't served", () => {
       expect([message, sent.map(way)]).toEqual([message, ["invoke-with-response-stream", "converse-stream"]]);
       // The log has the kind of the reason, nothing of what was said.
       expect(logs.filter((e) => e.kind === "provider.request.converse").map((e) => e.detail)).toEqual([{ status: 400, reason: message.includes("block_binding") ? "beta" : "part" }]);
+    }
+  });
+
+  test("a refused effort, and a signature that isn't valid, are for the engine to mend: no other way is asked", async () => {
+    for (const message of ["messages.0.output_config: Extra inputs are not permitted", "messages.1.content.0: Invalid `signature` in `thinking` block. Set `block_binding` to drop such blocks."]) {
+      const sent = stub((one) => (one.url.endsWith("/converse-stream") ? converseHello() : refusal(400, "ValidationException", message)));
+      expect([message, failure(await turn({ effort: "high", tools: [tool("Read"), tool("ToolSearch"), tool("Late", true), tool("Third", true)], messages: conversation }))]).toMatchObject([message, { status: 400, message: expect.stringContaining(message.slice(0, 20)) }]);
+      expect([message, sent.map(way)]).toEqual([message, ["invoke-with-response-stream"]]);
     }
   });
 

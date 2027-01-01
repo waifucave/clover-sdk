@@ -157,8 +157,8 @@ export function isBedrockRuntimeHost(baseUrl: string): boolean {
 
 /** What AWS's pages say of a part of the request that a model or a place doesn't take: withheld tools and references to them
  *  (.../model-parameters-anthropic-claude-messages-tool-use.html), a system message inside the conversation
- *  (.../claude-messages-mid-conversation-system.html), an effort in one (.../claude-messages-adaptive-thinking.html). */
-const UNKNOWN_PART = /\bdefer_loading\b|\btool_reference\b|\bmessages\.\d+\.(?:role|output_config)\b|\brole\b.{0,40}\bsystem\b|\bsystem\b.{0,40}\b(?:role|message|entry)\b/i;
+ *  (.../claude-messages-mid-conversation-system.html). A refused effort in one is not among them: the engine leaves the effort out itself and keeps the rest. */
+const UNKNOWN_PART = /\bdefer_loading\b|\btool_reference\b|\bmessages\.\d+\.role\b|\brole\b.{0,40}\bsystem\b|\bsystem\b.{0,40}\b(?:role|message|entry)\b/i;
 
 /**
  * Why a refusal means that this CONNECTION doesn't take InvokeModel as it was asked, so that the same turn may go through
@@ -171,7 +171,7 @@ export function refusesInvokeModel({ status, providerCode, message }: ProviderEr
   if (status === 404) return providerCode === undefined || providerCode === "UnknownOperationException" ? "operation" : undefined;
   if (status === 403) return ownEndpoint ? undefined : "forbidden";
   if (status !== 400) return undefined;
-  if (/invalid beta flag|\banthropic_beta\b|\bblock_binding\b/i.test(message)) return "beta";
+  if (/invalid beta flag|\banthropic_beta\b|\bblock_binding: ?extra inputs/i.test(message)) return "beta";
   return UNKNOWN_PART.test(message) ? "part" : undefined;
 }
 
