@@ -39,6 +39,7 @@ import { parseSse } from "../../sse.ts";
 import { isWinterBookkeepingItem } from "../../continuity/reasoning-blocks.ts";
 import { ProviderRequestError } from "../../http.ts";
 import { reportedCostUsd } from "../../reported-cost.ts";
+import { wireConversationId } from "../../identity.ts";
 import { socketTurnFor, type ResponsesSocketTurn, type ResponsesWebSocketOptions } from "./responses-websocket.ts";
 import { FAST_RETRY_MAX_MS, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
 import type { ContentBlockLike, CredentialRef, CredentialStatus, DiscoveryContext, ModelCatalogResult, ProviderAdapter, ProviderContext, ProviderError, ProviderEvent, ProviderMessageLike, TurnRequest } from "../../types.ts";
@@ -641,6 +642,7 @@ export function buildResponsesBody(
   // Codex backend's own tier id); every other row sends its own id and no tier.
   const variant = variantOf(descriptor);
   const model = opts.wireModel ?? wireModelIdFor(req.model, descriptor);
+  const cacheKey = req.cacheKey !== undefined && descriptor?.promptCacheKey?.value ? req.cacheGroup ?? req.cacheKey : undefined;
   const instructions = req.system || undefined;
   // From GPT-6.2 OpenAI appends top-level instructions beyond cache breakpoints.
   // Keep the session's reusable instructions in the initial developer message.
@@ -678,7 +680,7 @@ export function buildResponsesBody(
     // prefix", https://developers.openai.com/api/docs/guides/prompt-caching). The Codex backend takes
     // it too -- the vendor's own client sets it to the session id on every request. `store: false`
     // above is unchanged: this routes to a warm cache, it keeps nothing server-side.
-    ...(req.cacheKey !== undefined && descriptor?.promptCacheKey?.value === true ? { prompt_cache_key: req.cacheGroup ?? req.cacheKey } : {}),
+    ...(cacheKey !== undefined ? { prompt_cache_key: descriptor?.providerId === "azure-openai" || descriptor?.providerId === "xai" ? wireConversationId(cacheKey) : cacheKey } : {}),
     ...promptCacheOptionsField(req),
   };
 }

@@ -81189,6 +81189,13 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -81287,6 +81294,13 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -81356,6 +81370,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "deepseek-v4.1-flash",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -81424,6 +81445,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "deepseek-v4.1-flash-1214",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -81500,6 +81528,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "fireworks/ember-1",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -81597,6 +81632,13 @@
           "observedAt": "2026-10-29T20:00:00Z"
         }
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -81671,6 +81713,13 @@
         "sourceRef": "https://docs.fireworks.ai/serverless/pricing (read 2026-09-27): \"GLM 5.3 | $1.40 / $0.26 / $4.40 | $1.75 / $0.325 / $5.50\" — USD 1.4 input / 4.4 output / 0.26 cached input per 1M tokens; tiers: Priority tier: $1.75/$0.325/$5.50; a separate glm-5p3-flash id is priced at $0.15/$0.03/$0.50 (the smallest-context standard tier is stored)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -81749,6 +81798,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "glm-5.3-flash",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -81863,6 +81919,13 @@
           "confidence": "declared",
           "observedAt": "2026-10-29T20:00:00Z"
         }
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -82038,6 +82101,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82115,6 +82185,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "thinkingmachines/inkling-2-small",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82177,6 +82254,13 @@
         "sourceRef": "https://fireworks.ai/models/fireworks/kimi-k2p5 (read 2026-09-27): \"Context Length 262k tokens\" — stated as \"262k tokens\"",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -82254,6 +82338,13 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82329,6 +82420,13 @@
         "sourceRef": "https://docs.fireworks.ai/serverless/pricing (read 2026-09-27): \"Kimi K3 | $3.00 / $0.30 / $15.00 | $3.75 / $0.375 / $18.75\" — USD 3.0 input / 15.0 output / 0.3 cached input per 1M tokens; tiers: Priority tier: $3.75/$0.375/$18.75; a separate \"Kimi K3 Fast\" variant is priced at $4.50/$0.45/$22.50 standard, no priority tier (the smallest-context standard tier is stored)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -82407,6 +82505,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "kimi-k3.1-pro",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82469,6 +82574,13 @@
         "sourceRef": "https://fireworks.ai/models/fireworks/minimax-m2p5 (read 2026-09-27): \"Context Length 196k tokens\" — stated as \"196k tokens\"",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -82545,6 +82657,13 @@
         "confidence": "declared",
         "observedAt": "2026-09-19T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82619,6 +82738,13 @@
         "sourceRef": "https://docs.fireworks.ai/serverless/pricing (read 2026-09-27): \"MiniMax M3 | $0.30 / $0.06 / $1.20 | $0.45 / $0.09 / $1.80\" — USD 0.3 input / 1.2 output / 0.06 cached input per 1M tokens; tiers: Priority tier: $0.45/$0.09/$1.80 (the smallest-context standard tier is stored)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -82697,6 +82823,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "minimax-m3.1-flash",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82771,6 +82904,13 @@
         "sourceRef": "https://docs.fireworks.ai/serverless/pricing (read 2026-12-23), Standard — input $0.8, output $3.1, cached input $0.05 per 1M tokens.",
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -82848,6 +82988,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82905,6 +83052,13 @@
       },
       "unsupportedParameters": [],
       "status": "deprecated",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -82973,6 +83127,13 @@
         "sourceRef": "https://docs.fireworks.ai/serverless/pricing (read 2026-09-27): \"Qwen 3.8 Max | $2.00 / $0.25 / $6.00 | $3.00 / $0.375 / $9.00\" — USD 2.0 input / 6.0 output / 0.25 cached input per 1M tokens; tiers: Priority tier: $3.00/$0.375/$9.00 (the smallest-context standard tier is stored)",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -83049,6 +83210,13 @@
         "sourceRef": "https://docs.fireworks.ai/serverless/pricing (read 2026-12-23), Standard — input $1.5, output $4.5, cached input $0.075 per 1M tokens.",
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.fireworks.ai/guides/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -97999,6 +98167,20 @@
         "confidence": "declared",
         "observedAt": "2026-11-24T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/prompt-caching — Chat Completions and Responses take prompt_cache_key for routing requests with a shared prefix."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/protocols/chat-completions — Muse developer instructions apply by role and can follow earlier messages. A later message extends the cached conversation history."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -98125,6 +98307,20 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/prompt-caching — Chat Completions and Responses take prompt_cache_key for routing requests with a shared prefix."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/protocols/chat-completions — Muse developer instructions apply by role and can follow earlier messages. A later message extends the cached conversation history."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -98243,6 +98439,20 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/prompt-caching — Chat Completions and Responses take prompt_cache_key for routing requests with a shared prefix."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/protocols/chat-completions — Muse developer instructions apply by role and can follow earlier messages. A later message extends the cached conversation history."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -98361,6 +98571,20 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/prompt-caching — Chat Completions and Responses take prompt_cache_key for routing requests with a shared prefix."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/protocols/chat-completions — Muse developer instructions apply by role and can follow earlier messages. A later message extends the cached conversation history."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -98478,6 +98702,20 @@
       },
       "unsupportedParameters": [],
       "status": "deprecated",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/prompt-caching — Chat Completions and Responses take prompt_cache_key for routing requests with a shared prefix."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/protocols/chat-completions — Muse developer instructions apply by role and can follow earlier messages. A later message extends the cached conversation history."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -98597,6 +98835,20 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/prompt-caching — Chat Completions and Responses take prompt_cache_key for routing requests with a shared prefix."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/protocols/chat-completions — Muse developer instructions apply by role and can follow earlier messages. A later message extends the cached conversation history."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -98714,6 +98966,20 @@
       },
       "unsupportedParameters": [],
       "status": "deprecated",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/prompt-caching — Chat Completions and Responses take prompt_cache_key for routing requests with a shared prefix."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/protocols/chat-completions — Muse developer instructions apply by role and can follow earlier messages. A later message extends the cached conversation history."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -98833,6 +99099,20 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/prompt-caching — Chat Completions and Responses take prompt_cache_key for routing requests with a shared prefix."
+      },
+      "midConversationSystem": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://dev.meta.ai/docs/protocols/chat-completions — Muse developer instructions apply by role and can follow earlier messages. A later message extends the cached conversation history."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -106346,6 +106626,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -106448,6 +106735,13 @@
         "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Codestral, deprecated 2026-11-30, retirement 2026-12-31; no replacement named.",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -106595,6 +106889,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -106694,6 +106995,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -106793,6 +107101,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -106942,6 +107257,13 @@
         "sourceRef": "https://docs.mistral.ai/models/mistral-5-flash (read 2026-12-23) — max output tokens 256K.",
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -107093,6 +107415,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -107205,6 +107534,13 @@
         "sourceRef": "https://docs.mistral.ai/models.md (read 2026-12-29), the deprecation table: Mistral Large 3, deprecated 2026-10-31, retirement 2027-04-30; replacement Mistral Large 4.",
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "promptCache": {
         "value": {
@@ -107350,6 +107686,13 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "canonicalModelId": "mistral-large-4",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -107493,6 +107836,13 @@
       "unsupportedParameters": [],
       "status": "candidate",
       "canonicalModelId": "mistral-large-4",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -107649,6 +107999,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -107804,6 +108161,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-29T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -107945,6 +108309,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -108086,6 +108457,13 @@
       },
       "unsupportedParameters": [],
       "status": "candidate",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -108235,6 +108613,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "glm-5.3",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -108384,6 +108769,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "glm-5.3-flash",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -108533,6 +108925,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "glm-5.4",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.mistral.ai/inference/conversations/advanced/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "promptCache": {
         "value": {
           "how": "automatic",
@@ -139118,6 +139517,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-29), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"); OpenRouter normalizes every upstream's reasoning into `reasoning_details`, and the adapter's capture and verbatim replay are gated on the OpenRouter connection and this row's continuation alone, not on the upstream. Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account). Set catalog-wide for every OpenRouter reasoning row on 2026-10-29, the same shape as openrouter/openai/gpt-6.1-sol; documented, not live-probed per upstream.",
           "confidence": "declared",
           "observedAt": "2026-10-29T18:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens — Mid-conversation effort model list. Chat Completions uses configuration_update.reasoning.effort on a content-less system message before the user. Standard mode only. Claude excludes none."
         }
       },
       "pricing": {
@@ -139259,6 +139667,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-29), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"); OpenRouter normalizes every upstream's reasoning into `reasoning_details`, and the adapter's capture and verbatim replay are gated on the OpenRouter connection and this row's continuation alone, not on the upstream. Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account). Set catalog-wide for every OpenRouter reasoning row on 2026-10-29, the same shape as openrouter/openai/gpt-6.1-sol; documented, not live-probed per upstream.",
           "confidence": "declared",
           "observedAt": "2026-10-29T18:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens — Mid-conversation effort model list. Chat Completions uses configuration_update.reasoning.effort on a content-less system message before the user. Standard mode only. Claude excludes none."
         }
       },
       "pricing": {
@@ -139552,6 +139969,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-29), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"); OpenRouter normalizes every upstream's reasoning into `reasoning_details`, and the adapter's capture and verbatim replay are gated on the OpenRouter connection and this row's continuation alone, not on the upstream. Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account). Set catalog-wide for every OpenRouter reasoning row on 2026-10-29, the same shape as openrouter/openai/gpt-6.1-sol; documented, not live-probed per upstream.",
           "confidence": "declared",
           "observedAt": "2026-10-29T18:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens — Mid-conversation effort model list. Chat Completions uses configuration_update.reasoning.effort on a content-less system message before the user. Standard mode only. Claude excludes none."
         }
       },
       "pricing": {
@@ -148282,6 +148708,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-29), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"); OpenRouter normalizes every upstream's reasoning into `reasoning_details`, and the adapter's capture and verbatim replay are gated on the OpenRouter connection and this row's continuation alone, not on the upstream. Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account). Set catalog-wide for every OpenRouter reasoning row on 2026-10-29, the same shape as openrouter/openai/gpt-6.1-sol; documented, not live-probed per upstream.",
           "confidence": "declared",
           "observedAt": "2026-10-29T18:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens — Mid-conversation effort model list. Chat Completions uses configuration_update.reasoning.effort on a content-less system message before the user. Standard mode only. Claude excludes none."
         }
       },
       "pricing": {
@@ -148426,6 +148861,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-24), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"). Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account).",
           "confidence": "declared",
           "observedAt": "2026-10-24T12:56:43Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens — Mid-conversation effort model list. Chat Completions uses configuration_update.reasoning.effort on a content-less system message before the user. Standard mode only. Claude excludes none."
         }
       },
       "pricing": {
@@ -148570,6 +149014,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-29), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"); OpenRouter normalizes every upstream's reasoning into `reasoning_details`, and the adapter's capture and verbatim replay are gated on the OpenRouter connection and this row's continuation alone, not on the upstream. Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account). Set catalog-wide for every OpenRouter reasoning row on 2026-10-29, the same shape as openrouter/openai/gpt-6.1-sol; documented, not live-probed per upstream.",
           "confidence": "declared",
           "observedAt": "2026-10-29T18:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens — Mid-conversation effort model list. Chat Completions uses configuration_update.reasoning.effort on a content-less system message before the user. Standard mode only. Claude excludes none."
         }
       },
       "pricing": {
@@ -148720,6 +149173,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-24), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"). Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account).",
           "confidence": "declared",
           "observedAt": "2026-10-24T12:56:43Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens — Mid-conversation effort model list. Chat Completions uses configuration_update.reasoning.effort on a content-less system message before the user. Standard mode only. Claude excludes none."
         }
       },
       "pricing": {
@@ -148869,6 +149331,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-29), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"). Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account). Same shape as openrouter/openai/gpt-6.1-sol.",
           "confidence": "declared",
           "observedAt": "2026-10-29T15:22:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens — Mid-conversation effort model list. Chat Completions uses configuration_update.reasoning.effort on a content-less system message before the user. Standard mode only. Claude excludes none."
         }
       },
       "pricing": {
@@ -149014,6 +149485,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-29), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"); OpenRouter normalizes every upstream's reasoning into `reasoning_details`, and the adapter's capture and verbatim replay are gated on the OpenRouter connection and this row's continuation alone, not on the upstream. Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account). Set catalog-wide for every OpenRouter reasoning row on 2026-10-29, the same shape as openrouter/openai/gpt-6.1-sol; documented, not live-probed per upstream.",
           "confidence": "declared",
           "observedAt": "2026-10-29T18:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/cookbook/evaluate-and-optimize/model-migrations/gpt-6 — The standard GPT-6 family includes 6.2 Sol and Astra and 6.3 Astra. Chat Completions uses configuration_update on a content-less system message. Pro variants excluded."
         }
       },
       "pricing": {
@@ -149321,6 +149801,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-10-24), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"). Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account).",
           "confidence": "declared",
           "observedAt": "2026-10-24T12:56:43Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/cookbook/evaluate-and-optimize/model-migrations/gpt-6 — The standard GPT-6 family includes 6.2 Sol and Astra and 6.3 Astra. Chat Completions uses configuration_update on a content-less system message. Pro variants excluded."
         }
       },
       "pricing": {
@@ -149615,6 +150104,15 @@
           "sourceRef": "https://openrouter.ai/docs/use-cases/reasoning-tokens (read 2026-12-23), BOTH halves. Own-state acceptance: \"Preserving reasoning\" -- the assistant message's `reasoning_details` are sent back unchanged (\"Pass the full reasoning_details block\"); OpenRouter normalizes every upstream's reasoning into `reasoning_details`, and the adapter's capture and verbatim replay are gated on the OpenRouter connection and this row's continuation alone, not on the upstream. Why the domain is NARROW: \"the entire sequence of consecutive reasoning blocks must match the outputs generated by the model\", so the state is valid for the model that produced it; the domain is this OpenRouter route alone, never the upstream vendor's own row (a different provider, credential and account). Set catalog-wide for every OpenRouter reasoning row on 2026-10-29, the same shape as openrouter/openai/gpt-6.1-sol; documented, not live-probed per upstream.",
           "confidence": "declared",
           "observedAt": "2026-12-23T00:00:00Z"
+        },
+        "perMessageEffort": {
+          "value": {
+            "item": "configuration_update"
+          },
+          "source": "official-doc",
+          "confidence": "declared",
+          "observedAt": "2027-01-01T00:00:00Z",
+          "sourceRef": "https://openrouter.ai/docs/cookbook/evaluate-and-optimize/model-migrations/gpt-6 — The standard GPT-6 family includes 6.2 Sol and Astra and 6.3 Astra. Chat Completions uses configuration_update on a content-less system message. Pro variants excluded."
         }
       },
       "pricing": {
@@ -181508,6 +182006,13 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "canonicalModelId": "minimaxai/minimax-m3",
       "modelFamily": "other",
       "strength": "medium"
@@ -181574,6 +182079,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "minimax-m3.1-flash",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "modelFamily": "minimax",
       "strength": "weak"
     },
@@ -181647,6 +182159,13 @@
         },
         "efforts": [],
         "continuation": "none"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "canonicalModelId": "qwen3.5-9b",
       "modelFamily": "qwen",
@@ -181777,6 +182296,13 @@
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "canonicalModelId": "deepseek-v4-flash-0731",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -181841,6 +182367,13 @@
         "sourceRef": "https://docs.together.ai/docs/serverless-models (read 2026-09-27): \"$1.32|$0.13|$3.96\" — USD 1.32 input / 3.96 output / 0.13 cached input per 1M tokens",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "canonicalModelId": "deepseek-v4-pro-0813",
       "modelFamily": "deepseek",
@@ -181907,6 +182440,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "canonicalModelId": "deepseek-v4.1-flash",
       "modelFamily": "deepseek",
       "strength": "medium"
@@ -181971,6 +182511,13 @@
         "sourceRef": "https://docs.together.ai/docs/serverless/models (read 2026-12-23) — input $0.24, output $0.96, cached input $0.0048 per 1M tokens.",
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "canonicalModelId": "deepseek-v4.1-flash-1214",
       "modelFamily": "deepseek",
@@ -182047,6 +182594,13 @@
         "efforts": [],
         "continuation": "none"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "canonicalModelId": "llama-3.3-70b-instruct-turbo",
       "modelFamily": "llama",
       "strength": "weak"
@@ -182113,6 +182667,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "muse-spark-open",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "modelFamily": "muse",
       "strength": "weak"
     },
@@ -182177,6 +182738,13 @@
         "sourceRef": "https://docs.together.ai/docs/serverless-models (read 2026-09-27): \"$3.00|$0.30|$15.00\" — USD 3.0 input / 15.0 output / 0.3 cached input per 1M tokens",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "canonicalModelId": "kimi-k3",
       "modelFamily": "kimi",
@@ -182244,6 +182812,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "canonicalModelId": "kimi-k3.1-pro",
       "modelFamily": "kimi",
       "strength": "strong"
@@ -182307,6 +182882,13 @@
         "sourceRef": "https://docs.together.ai/docs/serverless-models (read 2026-09-27): \"$0.15|-|$0.60\" — USD 0.15 input / 0.6 output per 1M tokens",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "canonicalModelId": "gpt-oss-120b",
       "modelFamily": "gpt-oss",
@@ -182375,6 +182957,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "stepfun/step-5",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "modelFamily": "other",
       "strength": "medium"
     },
@@ -182441,6 +183030,13 @@
         "observedAt": "2026-12-23T00:00:00Z"
       },
       "canonicalModelId": "hy4",
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "modelFamily": "hunyuan",
       "strength": "medium"
     },
@@ -182505,6 +183101,13 @@
         "sourceRef": "https://docs.together.ai/docs/serverless/models (read 2026-12-23) — input $0.3, output $1, cached input $0.03 per 1M tokens.",
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "canonicalModelId": "thinkingmachines/inkling-2-small",
       "modelFamily": "other",
@@ -182571,6 +183174,13 @@
         "confidence": "declared",
         "observedAt": "2026-12-23T00:00:00Z"
       },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
+      },
       "canonicalModelId": "glm-5.3",
       "modelFamily": "glm",
       "strength": "strong"
@@ -182635,6 +183245,13 @@
         "sourceRef": "https://docs.together.ai/docs/serverless-models (read 2026-09-27): \"$0.15|$0.03|$0.50\" — USD 0.15 input / 0.5 output / 0.03 cached input per 1M tokens",
         "confidence": "declared",
         "observedAt": "2026-09-27T00:00:00Z"
+      },
+      "promptCacheKey": {
+        "value": true,
+        "source": "official-doc",
+        "confidence": "declared",
+        "observedAt": "2027-01-01T00:00:00Z",
+        "sourceRef": "https://docs.together.ai/docs/inference/chat/prompt-caching — Chat Completions prompt_cache_key groups requests for cache routing."
       },
       "canonicalModelId": "glm-5.3-flash",
       "modelFamily": "glm",

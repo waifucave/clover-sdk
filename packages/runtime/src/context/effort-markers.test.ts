@@ -149,6 +149,16 @@ const markers = (req: ProviderRequest): Array<{ at: number; effort: string }> =>
 const leading = (req: ProviderRequest): string | undefined => (req.messages[0]?.role === "system" ? req.messages[0].outputConfig?.effort : undefined);
 
 describe("per-message effort through the engine (WS-23 item 1)", () => {
+  test("Claude with thinking disabled and no effort markers allowed changes effort at the top level", async () => {
+    const { requests } = await drive({
+      config: { thinking: { type: "disabled" } },
+      describe: { ...OPUS_55, wire: { perMessageEffort: true, effortNeedsThinking: true } },
+      steps: [{ user: "one" }, { control: "set_effort", payload: { effort: "low" } }, { user: "two" }],
+    });
+    expect(requests.map((req) => req.effort)).toEqual(["high", "low"]);
+    expect(requests.flatMap((req) => req.messages.filter((m) => m.outputConfig !== undefined))).toEqual([]);
+  });
+
   test("a per-message row: the top-level effort stays frozen at `high`, and each switch rides a marker placed before the user turn it applies to", async () => {
     const { requests, acks } = await drive({
       steps: [{ user: "one" }, { control: "set_effort", payload: { effort: "low" } }, { user: "two" }, { control: "set_effort", payload: { effort: "high" } }, { user: "three" }],

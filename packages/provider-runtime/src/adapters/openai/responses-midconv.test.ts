@@ -192,7 +192,9 @@ describe("additional_tools and allowed_tools (WS-23 midconv addendum)", () => {
       } else expect(first["instructions"]).toBe("initial");
       expect(JSON.stringify(restricted["tools"])).toBe(JSON.stringify(first["tools"]));
       expect(JSON.stringify((restricted["input"] as unknown[]).slice(0, (first["input"] as unknown[]).length))).toBe(JSON.stringify(first["input"]));
-      expect(restricted["prompt_cache_key"]).toBe("conversation");
+      if (key.startsWith("azure-openai/")) expect(restricted["prompt_cache_key"]).toMatch(/^[a-f0-9]{64}$/);
+      else expect(restricted["prompt_cache_key"]).toBe("conversation");
+      expect(restricted["prompt_cache_key"]).toBe(first["prompt_cache_key"]);
     }
   });
 

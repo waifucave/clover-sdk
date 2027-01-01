@@ -794,6 +794,8 @@ export function isNamedEffort(value: unknown): value is (typeof NAMED_EFFORTS)[n
 export interface ModelWireFeatures {
   /** `reasoning.perMessageEffort`: an effort change rides a `system` marker while the top-level value stays frozen. */
   perMessageEffort?: true;
+  /** Claude Opus 5 and Haiku 5.5 reject effort markers when thinking is off. */
+  effortNeedsThinking?: true;
   /** `deferredToolLoading`: every deferred tool is declared up front with `defer_loading: true`, and ToolSearch surfaces one by reference. */
   deferredToolLoading?: true;
   /** `midConversationSystem`: a reminder whose renderer opted in rides as a `role: "system"` message after the user turn it follows. */
@@ -9262,9 +9264,12 @@ async function runEngineBody(opts: EngineOptions, facetDisposers: Array<() => vo
     if (typeof live === "number" || featureRejected("per-message-effort")) return plain;
     const described = currentModelDescription();
     if (described?.wire?.perMessageEffort !== true) return plain;
+    if (described.wire.effortNeedsThinking && config.thinking?.type === "disabled") return plain;
     const vocabulary = described.efforts ?? [];
-    const accepts = (effort: string): boolean => vocabulary.includes(effort);
     const key = currentProviderIdentity?.modelKey ?? currentModel;
+    // OpenRouter accepts "none" as a request-level switch on some Claude rows,
+    // but rejects it inside configuration_update. Keep those transitions top-level.
+    const accepts = (effort: string): boolean => vocabulary.includes(effort) && !(effort === "none" && key?.startsWith("openrouter/anthropic/"));
     const owns = ownedBy(key);
     if (frozenEffort === undefined || frozenEffort.modelKey !== key) {
       // WS-23 (reasoning-state): this model's OWN frozen value when its replies recorded one -- a resume,

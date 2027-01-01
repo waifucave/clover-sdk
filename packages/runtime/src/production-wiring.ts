@@ -722,6 +722,7 @@ export function describeCatalogModel(catalog: WinterCatalog, model: string, prov
   const classicAzure = row.providerId === "azure-openai" && azureVersion !== "v1" && azureVersion !== "preview";
   const wire: ModelWireFeatures = classicAzure ? {} : {
     ...(row.reasoning?.perMessageEffort !== undefined ? { perMessageEffort: true as const } : {}),
+    ...(row.reasoning?.perMessageEffort && (row.canonicalModelId === "claude-opus-5" || row.canonicalModelId === "claude-haiku-5.5") ? { effortNeedsThinking: true as const } : {}),
     ...(row.deferredToolLoading?.value === true ? { deferredToolLoading: true as const } : {}),
     ...(row.midConversationSystem?.value === true ? { midConversationSystem: true as const } : {}),
     // WS-23 (midconv): the tool epoch's mechanism. By value subsumes by reference (the inline beta "covers

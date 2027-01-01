@@ -141,16 +141,14 @@ export interface ReasoningCapabilities {
    * ABSENT means a change is a new top-level value, which restarts the cache. `beta` is the header
    * value, a closed vocabulary (`CATALOG_VOCABULARIES.perMessageEffortBetas`).
    *
-   * WS-23 (midconv lane): the value names the row's MECHANISM, because two vendors document one:
+   * The value names the row's mechanism:
    *   - `{ beta }` -- Anthropic's effort-only `system` message above, behind that beta header;
    *   - `{ item: "configuration_update" }` -- OpenAI's Responses input item
    *     `{"type":"configuration_update","reasoning":{"effort":…}}`, placed "before the next user
-   *     message", with the top-level `reasoning.effort` kept fixed ("Configuration updates are
-   *     supported by the GPT-6 model family in standard, single-agent mode. They change only reasoning
-   *     effort.", https://developers.openai.com/api/docs/guides/reasoning). A closed vocabulary
-   *     (`CATALOG_VOCABULARIES.perMessageEffortItems`).
-   * The engine keys only on PRESENCE (either mechanism lays out the same markers); each adapter
-   * refuses, typed, a row whose mechanism is not its own.
+   *     message", with the top-level `reasoning.effort` kept fixed in standard single-agent mode
+   *     (https://developers.openai.com/api/docs/guides/reasoning). Codex places the update after
+   *     the user input. OpenRouter Chat wraps it in an empty system message. Each has its own
+   *     model list. The engine lays out the same markers for both mechanisms.
    */
   perMessageEffort?: CapabilityEvidence<PerMessageEffortMechanism>;
 }
@@ -398,7 +396,8 @@ export interface WinterModelDescriptor {
    * instruction appended at the point it becomes relevant instead of editing the top-level `system`
    * field, so the cached prefix survives it
    * (https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages; GA, no
-   * beta header). `true` is the only meaningful value; absent keeps reminders as user-turn text.
+   * beta header). On Responses and Meta Chat the same reminder becomes a developer message.
+   * `true` is the only meaningful value. Absence keeps reminders as user-turn text.
    */
   midConversationSystem?: CapabilityEvidence<boolean>;
   /**
@@ -427,7 +426,7 @@ export interface WinterModelDescriptor {
    * WS-23 (midconv): the model also takes a tool DEFINED BY VALUE mid-conversation -- a `tool_addition`
    * whose `tool` is a `tool_definition` -- for a tool unknown at the first request, or a new definition
    * under an existing name ("The new definition replaces the earlier one from that position onward").
-   * The header covers the reference changes too. Claude API only (same page). `beta` is a closed
+   * The header covers the reference changes too. Only on listed platforms (same page). `beta` is a closed
    * vocabulary (`CATALOG_VOCABULARIES.inlineToolDefinitionBetas`).
    */
   inlineToolDefinitions?: CapabilityEvidence<{ beta: "inline-tools-2026-09-15" }>;
