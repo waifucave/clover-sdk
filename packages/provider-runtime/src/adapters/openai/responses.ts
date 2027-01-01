@@ -183,7 +183,7 @@ export function mapResponsesInput(messages: readonly ProviderMessageLike[], opts
     // The Responses `input` has NO "tool" role — a tool result is a standalone
     // `function_call_output` item, and any residual text on such a message rides as a user message.
     // Emitting `role: "tool"` is a 400 (minor 4).
-    const wireRole = message.role === "tool" ? "user" : message.role;
+    const wireRole = message.role === "tool" ? "user" : message.role === "system" && opts.developerMessages ? "developer" : message.role;
     const partType = wireRole === "assistant" ? "output_text" : "input_text";
     const blocks = asBlocks(message.content);
     const contentParts: unknown[] = [];
@@ -343,6 +343,8 @@ export const CONFIGURATION_UPDATE_PLACEMENT: "before-user" | "after-user" = "bef
 
 /** WS-23 (midconv): request-mapping knobs the probe script (and tests) can override. */
 export interface ResponsesInputOptions {
+  /** Render the engine's opted-in system reminders as developer input items. */
+  developerMessages?: boolean;
   onOrphanReasoning?: () => void;
   /** Defaults to `CONFIGURATION_UPDATE_PLACEMENT`. */
   configurationUpdatePlacement?: "before-user" | "after-user";
@@ -436,7 +438,10 @@ function groupFunctions(mapped: unknown[], groups: ReadonlyMap<string, string>):
  * callable set (those name functions by their flat name), so such a request sends every name flat.
  */
 export function wireGroupsFor(req: TurnRequest, descriptor: WinterModelDescriptor | undefined): ReadonlyMap<string, string> | undefined {
-  if (descriptor?.clientToolSearch?.value !== true || req.toolChoice?.type === "tool" || req.allowedTools !== undefined) return undefined;
+  if (descriptor?.clientToolSearch?.value !== true || req.toolChoice?.type === "tool") return undefined;
+  // Keep the original namespaces when the choice is "none" or the restriction
+  // cannot be sent at all. Only a function allowlist needs flattened names.
+  if (req.allowedTools?.length && allowedToolsChoice(req) !== undefined) return undefined;
   const groups = new Map<string, string>();
   for (const tool of req.tools ?? []) {
     const group = tool.wireGroup;
@@ -545,6 +550,9 @@ function namespaceDescription(namespace: string): string {
  * live mode at dispatch; only the restriction's cache-friendly form is lost for such a session.
  */
 function allowedToolsChoice(req: TurnRequest): unknown {
+  // An empty allowed_tools array is not a callable subset. Disable tools explicitly,
+  // even when a previous search has loaded functions outside the top-level list.
+  if (req.allowedTools?.length === 0) return "none";
   // Only names `tools` declares AS FUNCTIONS: ToolSearch is the native `tool_search` (unlisted), and a
   // deferred tool is not declared at all.
   const declared = new Map((req.tools ?? []).map((t) => [t.name, t] as const));
@@ -560,6 +568,7 @@ function allowedToolsChoice(req: TurnRequest): unknown {
     const tool = declared.get(name);
     return tool !== undefined && tool.deferLoading !== true && tool.toolSearch !== true;
   });
+  if (functions.length === 0) return undefined;
   return { type: "allowed_tools", mode: req.toolChoice?.type === "any" ? "required" : "auto", tools: [...new Set(functions)].map((name) => ({ type: "function", name })) };
 }
 
@@ -631,17 +640,27 @@ export function buildResponsesBody(
   // 0.0.108: a faster mode's row runs its BASE model with the mode's `service_tier` (OpenAI's "fast" / "ultrafast", the
   // Codex backend's own tier id); every other row sends its own id and no tier.
   const variant = variantOf(descriptor);
+  const model = opts.wireModel ?? wireModelIdFor(req.model, descriptor);
+  const instructions = req.system || undefined;
+  // From GPT-6.2 OpenAI appends top-level instructions beyond cache breakpoints.
+  // Keep the session's reusable instructions in the initial developer message.
+  // https://developers.openai.com/api/docs/guides/prompt-caching
+  const developerMessages = descriptor?.midConversationSystem?.value === true;
+  const cacheInstructions = developerMessages && descriptor.providerId === "openai" && /^gpt-6\.[23]-/.test(model);
+  const input = mapResponsesInput(req.messages, {
+    developerMessages,
+    ...(opts.onOrphanReasoning !== undefined ? { onOrphanReasoning: opts.onOrphanReasoning } : {}),
+    ...(opts.configurationUpdatePlacement !== undefined ? { configurationUpdatePlacement: opts.configurationUpdatePlacement } : {}),
+    ...(opts.toolResultImages !== undefined ? { toolResultImages: opts.toolResultImages } : {}),
+    ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}),
+    ...(groups !== undefined ? { groups } : {}),
+  });
+  if (cacheInstructions && instructions !== undefined) input.unshift({ type: "message", role: "developer", content: [{ type: "input_text", text: instructions }] });
   return {
-    model: opts.wireModel ?? wireModelIdFor(req.model, descriptor),
+    model,
     ...(variant?.field === "service_tier" ? { service_tier: variant.value } : {}),
-    ...(req.system !== undefined && req.system.length > 0 ? { instructions: req.system } : {}),
-    input: mapResponsesInput(req.messages, {
-      ...(opts.onOrphanReasoning !== undefined ? { onOrphanReasoning: opts.onOrphanReasoning } : {}),
-      ...(opts.configurationUpdatePlacement !== undefined ? { configurationUpdatePlacement: opts.configurationUpdatePlacement } : {}),
-      ...(opts.toolResultImages !== undefined ? { toolResultImages: opts.toolResultImages } : {}),
-      ...(clientToolSearch ? { clientToolSearch: true, tools: req.tools } : {}),
-      ...(groups !== undefined ? { groups } : {}),
-    }),
+    ...(instructions !== undefined && !cacheInstructions ? { instructions } : {}),
+    input,
     ...(sendToolFields
       ? {
           tools: mapResponsesTools(req.tools, { clientToolSearch, ...(groups !== undefined ? { groups } : {}) }),

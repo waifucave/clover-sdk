@@ -171,6 +171,20 @@ describe("T8 production wiring: the guards it carries", () => {
     expect(describeCatalogModel({ ...catalog, models }, listed.key)).not.toHaveProperty("cache");
   });
 
+  test("only Azure Responses plans tool changes, even when both routes name the same deployment model", () => {
+    const catalog = loadCatalog();
+    const baseUrl = "https://example.invalid/openai/v1/";
+    const wire = (connection: { apiVersion?: string; baseUrl?: string }) => describeCatalogModel(catalog, "gpt-5.4", "azure-openai", connection)?.wire;
+    expect(wire({ baseUrl })).toEqual({ midConversationSystem: true, clientToolSearch: true, additionalToolsItem: true, allowedToolsChoice: true });
+    expect(wire({ apiVersion: "v1" })).toEqual(wire({ baseUrl }));
+    expect(wire({ apiVersion: "preview" })).toEqual(wire({ baseUrl }));
+    expect(wire({ apiVersion: "2024-10-21", baseUrl })).toBeUndefined();
+    expect(wire({})).toBeUndefined();
+    expect(describeCatalogModel(catalog, "gpt-5.2", "azure-openai", { baseUrl })?.wire).toEqual({ midConversationSystem: true, allowedToolsChoice: true });
+    expect(describeCatalogModel(catalog, "deepseek-flash", "deepseek-anthropic")?.wire).toEqual({ midConversationSystem: true, deferredToolLoading: true, toolChanges: "addition-only" });
+    expect(describeCatalogModel(catalog, "deepseek-v4-pro", "deepseek-anthropic")?.wire).toBeUndefined();
+  });
+
   test("SDK 0.0.16: describeModel names a catalog model by its display name (key, provider id or alias); an unlisted model gets none", async () => {
     const wiring = await buildProductionWiring({
       config: { sessionId: "s", cwd, model: "winter-test/echo", winterHome: home, settingSources: [] },

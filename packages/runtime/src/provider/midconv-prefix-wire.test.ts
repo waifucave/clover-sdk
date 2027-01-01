@@ -389,7 +389,9 @@ describe("the cached prefix on the wire through mid-session changes (WS-23 midco
           return { status: 400, error: { type: "invalid_request_error", message: "Tool choice 'lookup' not found in 'tools' parameter.", param: "tool_choice" } };
         }
         const input = r.body["input"] as Block[];
-        if (JSON.stringify(input.at(-1)).includes("call it") && !calledOnce) {
+        // A plan-mode developer instruction can follow the user's prompt.
+        const prompt = [...input].reverse().find((item) => item["role"] === "user");
+        if (prompt && JSON.stringify(prompt).includes("call it") && !calledOnce) {
           calledOnce = true;
           return { items: [{ type: "function_call", callId: "fc_plan", name: TOOL, arguments: {} }] };
         }
@@ -419,6 +421,7 @@ describe("the cached prefix on the wire through mid-session changes (WS-23 midco
       const reqs = fake.requests.filter((r) => r.path.endsWith("/responses"));
       for (const r of reqs) checkBody("responses", r.body);
       // one / "now call it" (refused) / its retry (sent: the tool call) / the round after the denied call / three.
+      expect((reqs[1]!.body["input"] as Block[]).at(-1)?.["role"]).toBe("developer");
       expect(reqs.map((r) => (typeof r.body["tool_choice"] === "string" ? r.body["tool_choice"] : "allowed_tools"))).toEqual(["auto", "allowed_tools", "auto", "auto", "auto"]);
       expect(frames.some((f) => f.type === "control_request" && (f as { subtype?: unknown }).subtype === "permission")).toBe(true);
       expect(isErrorResult(frames)).toEqual([false, false, false]);

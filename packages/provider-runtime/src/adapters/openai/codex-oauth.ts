@@ -218,8 +218,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     req = completeToolRounds(req, ctx);
     const descriptor = options.descriptors?.(req.model, ctx.connection.providerId);
     assertRepresentableTools(req.tools);
-    // WS-23 (midconv): the same per-message effort gate as `responsesTurn`. No codex-oauth row records
-    // the item yet (the live probe decides), so an effort marker here is refused before the request.
+    // Only models with supports_reasoning_effort_updates in the Codex model list.
     assertConfigurationUpdates(req, descriptor);
     assertResponsesToolFeatures(req, descriptor);
     const reasoning = resolveReasoning(req, descriptor);
@@ -238,6 +237,7 @@ async function* codexTurn(req: TurnRequest, ctx: ProviderContext, options: Codex
     if (auth.material.kind !== "oauth") throw new CodexAuthRefusal(`codex-oauth needs an oauth credential, not "${auth.material.kind}"`);
     tokens = auth.material;
     const inputOptions: ResponsesInputOptions = {
+      configurationUpdatePlacement: "after-user",
       toolResultImages: toolResultImagesFor("codex-oauth"),
       onOrphanReasoning: () => ctx.log({ kind: "provider.request.orphan-reasoning", providerId: ctx.connection.providerId }),
     };
