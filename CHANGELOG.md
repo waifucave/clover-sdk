@@ -4,6 +4,16 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.173
+
+- Adding a tool, hiding one, changing the effort and adding an instruction in a running conversation leave the cached beginning of a request as it is wherever the maker documents a way. Every provider was checked on its maker's pages on 2027-01-01; what isn't documented stays as it was.
+  - OpenAI: models before GPT-5.4 take `allowed_tools` and a later developer message too. From GPT-6.2 the session's instructions stand in the first developer message, since top-level ones are no longer part of the cached beginning. GPT-5.4 nano and GPT-5.5 Pro are off the tool search list, as their pages say.
+  - ChatGPT sign-in: the effort can change in a conversation on the 16 rows whose model list says so.
+  - Azure OpenAI on the v1 or preview Responses API: tool search by the client from GPT-5.4, `allowed_tools`, developer messages and a cache key. A connection with a dated API version is asked as before.
+  - DeepSeek Flash on its Messages API loads deferred tools by reference.
+  - OpenRouter: the effort can change in a conversation on 11 models, tools that were loaded later stand behind the first ones, and a session keeps its route (`session_id`). Meta, xAI and Tencent TokenHub (China) get their cache key or session header.
+- Decision, picture, voice, listening and conversation models have `modelFamily`, `canonicalModelId` and `maker`. `specialtyFamiliesOf`, `specialtyModelsOfFamily` and `specialtyAlternatives` give a picker the families of a kind, a family's models and the same model at other providers. `maker` is there on every entry now, also where the provider made the model itself.
+
 ## 0.0.172
 
 - New frame `system/request_sent` (`SDKRequestSentMessage`): the provider has the session's request. It goes out once for each of the session's own generations, before any other frame of its answer, as the provider's good answer begins (its headers, or the first event over a WebSocket), which can be long before the first `stream_event`. None comes for a request that got no answer; one the provider refused says so with its status, as before. Not gated on `includePartialMessages`; a subagent's carries its `parent_tool_use_id`.
