@@ -21,7 +21,7 @@ import type { ContentBlockLike, ProviderContext, ProviderError, ProviderMessageL
 import type { EndpointPolicy } from "../../endpoint-policy.ts";
 import { ProviderRequestError } from "../../http.ts";
 import { parseSse, type SseEvent } from "../../sse.ts";
-import type { MessagesTransport } from "../anthropic/messages.ts";
+import { INTERLEAVED_THINKING_BETA, type MessagesTransport } from "../anthropic/messages.ts";
 import { createEventStreamDecoder, jsonPayload, messageType, stringHeader, type EventStreamMessage } from "./eventstream.ts";
 
 /** `anthropic_version`, in the body of every request. */
@@ -30,6 +30,9 @@ export const BEDROCK_ANTHROPIC_VERSION = "bedrock-2023-05-31";
 /** AWS: "To use this feature you must pass the beta header effort-2025-11-24", for Claude Opus 4.5 alone
  *  (https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-anthropic-claude-messages-request-response.html). */
 const OPUS_45_EFFORT_BETA = "effort-2025-11-24";
+
+// `interleaved-thinking-2025-05-14`: AWS has it for "Claude 4+ models", and Anthropic's table for Bedrock for Opus 4.5 and Haiku 4.5
+// (https://platform.claude.com/docs/en/build-with-claude/thinking/interleaved, read 2027-01-01). Sonnet 4.5 isn't in that one, so it goes without.
 
 /** What this transport takes from the adapter that owns the connection: the same endpoint, signature and error reading Converse has. */
 export interface InvokeModelDeps {
@@ -57,7 +60,10 @@ export function bedrockMessagesTransport(deps: InvokeModelDeps, identity: { id: 
     },
     signed: {
       descriptor: deps.descriptor,
-      betas: (body, descriptor) => (body["output_config"] !== undefined && descriptor?.canonicalModelId === "claude-opus-4.5" ? [OPUS_45_EFFORT_BETA] : []),
+      betas: (named, body, descriptor) => [
+        ...named.filter((beta) => beta !== INTERLEAVED_THINKING_BETA || descriptor?.canonicalModelId !== "claude-sonnet-4.5"),
+        ...(body["output_config"] !== undefined && descriptor?.canonicalModelId === "claude-opus-4.5" ? [OPUS_45_EFFORT_BETA] : []),
+      ],
       async sign(ctx, policy, url, body) {
         const { headers, secrets } = await deps.sign(ctx, policy, url, new TextEncoder().encode(body));
         return {

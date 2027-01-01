@@ -73,7 +73,7 @@ function startBedrock(): { url: string; asked: Asked[] } {
       const calls = last.includes("use the tool") && !/tool_?result/i.test(last);
       const blocks: InvokeModelBlock[] = [{ type: "thinking", thinking: `thought ${n}`, signature: `SIG-${n}` }, { type: "text", text: `bedrock ${n}` }, ...(calls ? [{ type: "tool_use" as const, id: `call_${n}`, name: `mcp__${FIRST}__alpha`, input: {} }] : [])];
       const stop = calls ? "tool_use" : "end_turn";
-      return new Response(concatFrames(converse ? converseFrames(blocks, stop) : invokeModelTurn(blocks, stop)), { headers: { "content-type": "application/vnd.amazon.eventstream" } });
+      return new Response(concatFrames(converse ? converseFrames(blocks, stop) : invokeModelTurn(blocks, stop)) as Uint8Array<ArrayBuffer>, { headers: { "content-type": "application/vnd.amazon.eventstream" } });
     },
   });
   cleanups.push(() => server.stop(true));

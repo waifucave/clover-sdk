@@ -187,8 +187,8 @@ export interface MessagesTransport {
 export interface SignedTransport {
   /** The row of a request's model, from the adapter that owns the connection. */
   descriptor(model: string, providerId: string): WinterModelDescriptor | undefined;
-  /** Beta names this platform asks for beside the ones every platform has. All of them go into the body's `anthropic_beta`. */
-  betas(body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): string[];
+  /** The betas this request's body needs, as this platform has them: one it doesn't list for the model left out, its own added. They go into the body's `anthropic_beta`. */
+  betas(named: string[], body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): string[];
   /** ALL headers of this one try, and how a refusal of it is read (a credential it carried never reaches a message). */
   sign(ctx: ProviderContext, policy: EndpointPolicy, url: string, body: string): Promise<{ headers: Record<string, string>; refusal(status: number, headers: Headers, text: string): ProviderError }>;
   /** The answer as the protocol's events. */
@@ -2075,7 +2075,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
     const betas = [blockBindingBetaFor(body, descriptor), interleavedThinkingBetaFor(body, descriptor), ...bodyBetas(body, descriptor, req)];
     if (signed !== undefined) {
       // Its headers are made with the signature, for each try. What is decided here are the betas, which this platform reads in the body.
-      const names = [...new Set([...(opts.betas ?? []), ...betas, ...signed.betas(body, descriptor)].filter((b): b is string => b !== undefined))];
+      const names = signed.betas([...new Set([...(opts.betas ?? []), ...betas].filter((b): b is string => b !== undefined))], body, descriptor);
       if (names.length > 0) body["anthropic_beta"] = names;
       return {};
     }

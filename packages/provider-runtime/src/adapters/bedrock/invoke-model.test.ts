@@ -35,7 +35,7 @@ function stub(answer: (sent: Sent, index: number) => Response): Sent[] {
   return sent;
 }
 
-const stream = (frames: Uint8Array[]): Response => new Response(concatFrames(frames), { headers: { "content-type": "application/vnd.amazon.eventstream" } });
+const stream = (frames: Uint8Array[]): Response => new Response(concatFrames(frames) as Uint8Array<ArrayBuffer>, { headers: { "content-type": "application/vnd.amazon.eventstream" } });
 const hello = (): Response => stream(invokeModelTurn([{ type: "text", text: "hello" }]));
 const converseHello = (): Response => stream([converseStreamEvent("messageStart", { role: "assistant" }), converseStreamEvent("contentBlockDelta", { contentBlockIndex: 0, delta: { text: "from converse" } }), converseStreamEvent("contentBlockStop", { contentBlockIndex: 0 }), converseStreamEvent("messageStop", { stopReason: "end_turn" }), converseStreamEvent("metadata", { usage: { inputTokens: 5, outputTokens: 2, totalTokens: 7 } })]);
 const refusal = (status: number, type: string | undefined, message: string): Response => new Response(JSON.stringify({ message }), { status, headers: type === undefined ? {} : { "x-amzn-errortype": type } });
@@ -120,6 +120,38 @@ describe("a request through InvokeModel", () => {
     expect(sent[0]!.body).toMatchObject({ output_config: { effort: "low" }, anthropic_beta: ["effort-2025-11-24"] });
     expect(sent[1]!.body["output_config"]).toEqual({ effort: "low" });
     expect(sent[1]!.body["anthropic_beta"]).toBeUndefined();
+  });
+
+  // The names are in AWS's table of `anthropic_beta` and on its pages for tool use, thinking-block binding and adaptive thinking.
+  test("whatever is asked for, a model is sent only the betas and fields documented for it", async () => {
+    const sent = stub(hello);
+    const allowed = (id: string): string[] => [
+      ...(/opus-4\.5|haiku-4\.5/.test(id) ? ["interleaved-thinking-2025-05-14"] : []),
+      ...(id === "claude-opus-4.5" ? ["effort-2025-11-24"] : []),
+      ...(/(?:opus|sonnet|haiku)-5\.[56]|fable-5\.[12]|mythos-5\.2/.test(id) ? ["thinking-binding-controls-2026-08-01"] : []),
+    ];
+    const fields = ["anthropic_beta", "anthropic_version", "max_tokens", "messages", "output_config", "system", "thinking", "tool_choice", "tools"];
+    const seen = new Map<string, Set<string>>();
+    for (const row of ROWS.filter(bedrockUsesInvokeModel)) {
+      for (const effort of [undefined, ...(row.reasoning?.efforts ?? [])] as Array<TurnRequest["effort"]>) {
+        for (const thinking of [undefined, { type: "adaptive" }, { type: "enabled", budgetTokens: 2048 }, { type: "disabled" }] as Array<TurnRequest["thinking"]>) {
+          const before = sent.length;
+          const asked = { model: row.upstreamId, system: "Rules.", systemBlocks: [{ text: "Rules.", cacheScope: "global" as const }], tools: [tool("Read"), tool("Late", true)], toolChoice: { type: "auto" as const }, cacheTtl: "1h" as const, messageCacheTtl: { rolling: "1h" as const }, requestSummary: true, cacheKey: "one", ...(effort ? { effort } : {}), ...(thinking ? { thinking } : {}) };
+          // A model without the mode says so before a byte is sent, as on Converse.
+          if (thinking?.type === "adaptive" && row.unsupportedParameters.includes("thinking.type.adaptive")) continue;
+          await turn(asked);
+          expect([row.key, sent.length - before]).toEqual([row.key, 1]);
+          const body = sent.at(-1)!.body;
+          expect([row.key, Object.keys(body).filter((k) => !fields.includes(k))]).toEqual([row.key, []]);
+          expect([row.key, Object.keys(body["thinking"] ?? {}).filter((k) => !["type", "budget_tokens", "block_binding"].includes(k))]).toEqual([row.key, []]);
+          const betas = seen.get(row.canonicalModelId) ?? new Set<string>();
+          seen.set(row.canonicalModelId, betas);
+          for (const beta of body["anthropic_beta"] ?? []) betas.add(beta);
+        }
+      }
+    }
+    for (const [id, betas] of seen) expect([id, [...betas].sort()]).toEqual([id, allowed(id).sort()]);
+    expect(seen.size).toBe(19);
   });
 
   test("an effort alone doesn't make a 4.x model think, and a number is a step of the five", async () => {
