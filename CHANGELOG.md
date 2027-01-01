@@ -4,6 +4,12 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.172
+
+- New frame `system/request_sent` (`SDKRequestSentMessage`): the provider has the session's request. It goes out once for each of the session's own generations, before any other frame of its answer, as the provider's good answer begins (its headers, or the first event over a WebSocket), which can be long before the first `stream_event`. None comes for a request that got no answer; one the provider refused says so with its status, as before. Not gated on `includePartialMessages`; a subagent's carries its `parent_tool_use_id`.
+- Provider adapters emit `request_sent`. It carries nothing of the answer and never counts as the stream's start: what fails after it is retried, or goes to a fallback, as before.
+- For a host of the local engine: its door takes `sent(chat)`, called when the loaded model has a request of that chat.
+
 ## 0.0.171
 
 - A session's temp folder, its commands' `TMPDIR`, has a short path: `<base>/<root>-<uid>/<8 digits>/<16 digits>`, under 50 characters on macOS and Linux. It was `<base>/<root>-<uid>/<root>-<uid>/<the project's path>/<session id>`, 110 characters for an ordinary folder, and a program that puts a Unix socket into `TMPDIR` failed there, since a socket's whole path may have 103 bytes on macOS and 107 on Linux. A folder of the older form stays where it is with its files; a resumed session's commands get the new one.
