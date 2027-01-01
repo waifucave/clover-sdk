@@ -11,7 +11,7 @@ loopback HTTP servers with `Bun.serve`, which has no Node equivalent it implemen
 
 Published to **both** registries. This is one of the org's own test harnesses rather than something a
 consumer of the wrapper installs — and it is on public npm deliberately: the router package
-`@yanlinglabs/winter-runtime-sdk` lives in its own repository and needs these loopback provider fakes as a dev dependency, and
+`winter-runtime-sdk` lives in its own repository and needs these loopback provider fakes as a dev dependency, and
 reaching GitHub Packages from that repository's CI would mean a cross-repo `read:packages` token
 whose only purpose is fetching test fixtures.
 

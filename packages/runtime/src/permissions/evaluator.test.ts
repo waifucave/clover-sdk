@@ -954,7 +954,7 @@ describe("Task 8 — AskUserQuestion as mandatory interaction (WS-07 §8)", () =
 // classifier). The full matrix lives in `sandbox-escape.test.ts`; these pins keep the old block's
 // cells, each now asserting the behaviour that replaced it.
 describe("RULING P3-J superseded: Bash dangerouslyDisableSandbox follows Claude Code's escape rule", () => {
-  const overrideCall = call("Bash", { command: "gh repo view yanlingLabs/winter", dangerouslyDisableSandbox: true });
+  const overrideCall = call("Bash", { command: "gh repo view waifucave/moss", dangerouslyDisableSandbox: true });
 
   for (const mode of ["default", "acceptEdits", "auto"] as const) {
     test(`mode=${mode}: a BARE Bash(*) allow rule now runs the escape with no prompt (auto suspends a bare Bash(*), so there the host is asked)`, async () => {

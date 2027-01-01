@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs.
+// MIT License, Copyright (c) 2026 waifucave.
 //
 // @waifucave/clover-web/signin: the person's own sign-in for a site, for a host to use after the site refused without
 // it (never before). It runs as the person, so it is its own entry: the root and media entries never import it, and

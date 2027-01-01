@@ -1784,7 +1784,7 @@ function registerEquivalenceScenarios(legA: LegName, legB: LegName): void {
 
   // --- Phase 7b (R-7b-4): the per-session MESSAGING FACET, on every leg ---------------------------
   //
-  // `Query.messaging` is the door `@yanlinglabs/winter-runtime-sdk` reaches a spawned Winter
+  // `Query.messaging` is the door `winter-runtime-sdk` reaches a spawned Winter
   // session's children through. It is six NEW control subtypes on the `winter` wire, and a wire
   // addition that works in-memory and not in the compiled binary is exactly the class this suite
   // exists for -- so it is registered here rather than only in `messaging-facet.test.ts`, which

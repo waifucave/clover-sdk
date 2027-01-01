@@ -1,7 +1,7 @@
 // R-7b-4: `Query.messaging` end to end -- a real spawned `winter` session, a real child, the six
 // `messaging.*` control subtypes, the real in-process adapter on the far side.
 //
-// WHY THESE FOUR MOMENTS. The facet exists so `@yanlinglabs/winter-runtime-sdk` can reach INSIDE a
+// WHY THESE FOUR MOMENTS. The facet exists so `winter-runtime-sdk` can reach INSIDE a
 // spawned Winter session from the host process. Each test drives one of the moments its
 // RuntimeDirectory actually has (WS-15 §6.2's routing-behaviour table), at an OBSERVED point in the
 // stream rather than after a timer:

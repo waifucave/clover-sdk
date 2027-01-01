@@ -1,6 +1,6 @@
 {
-  "note": "Cross-repo pin. RuntimeSDK (yanlingLabs/winter-runtime-sdk) owns the isolated reader's stdin request: the InstructionReaderInvocation interface and invocation() validation in instruction-reader.ts, and the framing/canonical-JSON rule in instruction-reader-transport.ts. Root only emits it. If either file changes upstream, re-review reader_invocation and update this pin.",
-  "repository": "yanlingLabs/winter-runtime-sdk",
+  "note": "Cross-repo pin. RuntimeSDK (the archived winter-runtime-sdk repository) owns the isolated reader's stdin request: the InstructionReaderInvocation interface and invocation() validation in instruction-reader.ts, and the framing/canonical-JSON rule in instruction-reader-transport.ts. Root only emits it. If either file changes upstream, re-review reader_invocation and update this pin.",
+  "repository": "winter-runtime-sdk",
   "commit": "29eede4b3e085044f5ed6bc6cf99e8f6c4daf6a1",
   "files": {
     "src/guest/instruction-reader.ts": "f9e240172b43b27979ec4cccde60bcac06dd34db8be0c62da2556cc7b643f27a",

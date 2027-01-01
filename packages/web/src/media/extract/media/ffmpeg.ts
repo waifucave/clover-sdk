@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Ported from video-extract-mcp's src/media/ffmpeg.ts: only `probe` is
+// MIT License, Copyright (c) 2026 waifucave. Ported from video-extract-mcp's src/media/ffmpeg.ts: only `probe` is
 // kept (its re-encoding, trimming and frame helpers served the dropped analysis half). yt-dlp does its own merging,
 // with the ffmpeg in `programs().ffmpegDir`, and copies streams; nothing here re-encodes.
 import { join } from 'node:path';

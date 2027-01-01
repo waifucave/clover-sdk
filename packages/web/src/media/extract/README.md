@@ -1,7 +1,7 @@
 # Video resolve and download (the media entry's video half)
 
-The resolve-and-download engine of [`yanlingLabs/video-extract-mcp`](https://github.com/yanlingLabs/video-extract-mcp)
-(MIT, copyright yanlingLabs 2026; the licence is `LICENSE` in this folder and in the package's `NOTICE`, and each ported
+The resolve-and-download engine of waifucave's own `video-extract-mcp`
+(MIT, copyright waifucave 2026; the licence is `LICENSE` in this folder and in the package's `NOTICE`, and each ported
 file carries a header line), brought in behind `WebFetch`. A host that WebFetches a video page gets the video saved, at
 the best quality the site has unless it asks for less. It came here from MOSS's web plugin, which was its first host.
 

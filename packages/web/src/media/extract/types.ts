@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/types.ts: only what resolving and
+// MIT License, Copyright (c) 2026 waifucave. Adapted from video-extract-mcp's src/types.ts: only what resolving and
 // downloading use (the analysis, transcript and frame types are dropped).
 import type { DownloadFetch } from './util/download.ts';
 

@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Ported from video-extract-mcp's src/resolve/wechatSession.ts (its order:
+// MIT License, Copyright (c) 2026 waifucave. Ported from video-extract-mcp's src/resolve/wechatSession.ts (its order:
 // the configured session, then the one this process last got, then the person's browser; every candidate vetted, and
 // renewed, by getuserinfo before use). Rebuilt on this entry's browser read (yt-dlp through the host's runner, one
 // site's cookies, at most one read that may ask for the Keychain) and its sign-in page step. The original's local page

@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Ported from video-extract-mcp's src/util/download.ts; the fetch is the
+// MIT License, Copyright (c) 2026 waifucave. Ported from video-extract-mcp's src/util/download.ts; the fetch is the
 // caller's (the plugin API's, which keeps the core's floors), never a global one.
 import { createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';

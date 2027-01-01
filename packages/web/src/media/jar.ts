@@ -1,4 +1,4 @@
-// MIT License, Copyright (c) 2026 yanlingLabs. Adapted from video-extract-mcp's src/util/browsers.ts (its jar parsing and
+// MIT License, Copyright (c) 2026 waifucave. Adapted from video-extract-mcp's src/util/browsers.ts (its jar parsing and
 // its Cookie header); moved from MOSS's sign-in plugin. Only the cookies of the one site a refusal named are kept and
 // written back as a jar. Plain text work, nothing read from a browser: the media entry uses it to send a jar the host's
 // sign-in seam handed it, and the sign-in entry (`../signin/`) to make one.

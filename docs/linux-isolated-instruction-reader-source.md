@@ -192,7 +192,7 @@ exact fstype string printed by `/proc/self/mountinfo` must equal a member; there
 prefixes, so `fuse`, `fuseblk` and `fuse.<subtype>` never match. Members need a cited consumer.
 Citations use public sources only, pinned to commits so line numbers cannot drift:
 **W** = `waifucave/clover` `origin/main` at `7523c60c37ddbca79448bdff21a836c11ed810b5`;
-**R** = `yanlingLabs/winter-runtime-sdk`, branch `cowork/reader-report-classifier`, at
+**R** = `winter-runtime-sdk`, branch `cowork/reader-report-classifier`, at
 `67dca46abce706e3679648c0114a81aa363a5e17`; **S** = `systemd/systemd` at tag `v255`.
 
 | Member | Consumer and evidence | Status |
@@ -399,7 +399,7 @@ objects with existing `cc`, `-std=c11 -O2 -Wall -Wextra -Werror -D_FORTIFY_SOURC
 -fstack-protector-strong -fPIE -c`, and then again with the packet builder's exact
 native flags (`-O2 -std=gnu11 -Wall -Wextra -Werror -D_FORTIFY_SOURCE=2
 -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack`, the literal
-`NATIVE_FLAGS` of `yanlingLabs/winter-runtime-sdk` `scripts/guest-reader-build/build.py:33`
+`NATIVE_FLAGS` of `winter-runtime-sdk` `scripts/guest-reader-build/build.py:33`
 at `67dca46abce706e3679648c0114a81aa363a5e17`, copied rather than imported; the tuple is a
 copy, so a later change to `build.py` is caught on the runtime-sdk side, not here) plus `-I<guest source dir>` and `-MD -MF`, compiling and linking in one
 invocation exactly as that builder does. The linked files are only checked for an ELF

@@ -82,7 +82,7 @@ implemented once:
   to resolve.
 
 A host BINDS these under its own names: the Winter runtime registers them as its native built-ins
-plus two canonical standing-server twins, and `@yanlinglabs/winter-runtime-sdk` binds the same
+plus two canonical standing-server twins, and `winter-runtime-sdk` binds the same
 definitions under Claude's built-in names. Handlers return `{ text, isError? }` for each host to
 wrap in its own result shape.
 

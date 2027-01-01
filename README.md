@@ -30,7 +30,7 @@ refuse that stronger requirement. See the
 Public npm carries the **closure of three kinds of root**: the wrapper — what
 `npm install @waifucave/clover-agent-sdk` needs at run time — the runtime, which a host that runs
 sessions in its own process installs by name, and the two conformance harnesses, which are the org's own test tooling but are consumed out of this repository by the router package
-`@yanlinglabs/winter-runtime-sdk`, whose CI would otherwise need a cross-repo token solely to fetch
+`winter-runtime-sdk`, whose CI would otherwise need a cross-repo token solely to fetch
 test fixtures. `@waifucave/clover-provider-runtime` follows by closure: the provider-conformance
 harness imports it, and a published manifest pins its dependencies at an exact version.
 `@waifucave/clover-web` follows by closure too: the runtime's WebSearch and WebFetch import it.

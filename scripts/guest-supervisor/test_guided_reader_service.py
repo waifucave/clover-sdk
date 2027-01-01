@@ -1047,7 +1047,7 @@ class RuntimeSdkPinTests(unittest.TestCase):
     PIN = json.loads(Path(__file__).with_name('runtime-sdk-reader-request.pin.json').read_text())
 
     def test_the_pin_is_well_formed(self):
-        self.assertEqual(self.PIN['repository'], 'yanlingLabs/winter-runtime-sdk')
+        self.assertEqual(self.PIN['repository'], 'winter-runtime-sdk')
         self.assertRegex(self.PIN['commit'], r'^[0-9a-f]{40}$')
         self.assertEqual(sorted(self.PIN['files']), ['src/guest/instruction-reader-transport.ts', 'src/guest/instruction-reader.ts'])
         for digest in self.PIN['files'].values():
