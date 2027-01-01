@@ -974,7 +974,8 @@ export interface Options {
    * frame carry `total_cost_usd` (accumulated over the whole run and repeated on each result) and a
    * `modelUsage` row keyed by the model string, with the catalog key as `canonicalModel` and
    * `costBasis`: "list" (the catalogue's prices), "reported" (the provider said it for every
-   * generation of the row) or "mixed", with the stated part as `reportedCostUSD`. An UNPRICED row
+   * generation of the row) or "mixed", with the stated part as `reportedCostUSD`. Claude on OpenRouter is
+   * "list": a streamed answer of its Messages API isn't documented to state the charge. An UNPRICED row
    * whose provider says nothing emits NO cost field at all and leaves this ceiling inert
    * (disclosed). Winter deliberately does NOT do what the pin does here -- capture (K) shows the
    * pinned runtime reporting a non-zero cost for a model no price table contains -- and it does not

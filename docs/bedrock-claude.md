@@ -19,8 +19,9 @@ Where the two pages disagree the feature is off: a tool's definition in the midd
 Bedrock out), later instructions on Sonnet 5, tool changes on Haiku 5.5, and effort changes on Mythos 5.1, Sonnet 5.5 and Haiku 5.5.
 
 Opus 4.1, older models, models that aren't in the catalog (an ARN for instance) and every other maker's models go through
-Converse. So does a place that doesn't serve InvokeModel, such as a gateway made for Converse: the turn that finds out is sent
-again through Converse, and the later ones go there at once. IAM asks for the same permission,
+Converse. So does a place that doesn't serve InvokeModel, such as a gateway made for Converse, or that doesn't know a part of what was
+asked: the turn that finds out is sent again through Converse, and for an hour the later ones go there at once. On a
+company's own address that includes a 403. On AWS's own, a 403 is told as it is. IAM asks for the same permission,
 `bedrock:InvokeModelWithResponseStream`, for [both](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html).
 
 ## Models and Regions

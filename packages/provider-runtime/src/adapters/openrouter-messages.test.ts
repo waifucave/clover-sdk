@@ -5,7 +5,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { loadCatalog, openRouterUsesMessages } from "@waifucave/clover-provider-catalog";
 import type { ProviderEvent, ProviderMessageLike, TurnRequest } from "../types.ts";
 import { createShippedAdapters } from "./index.ts";
+import { createChatCompletionsAdapter } from "./openai/index.ts";
 import { testContext } from "./openai/testing.ts";
+import { withOpenRouterMessages } from "./openrouter-messages.ts";
 
 const catalog = loadCatalog();
 const ROWS = catalog.models.filter((m) => m.providerId === "openrouter");
@@ -145,8 +147,16 @@ describe("a request over the Messages API", () => {
     expect(sent).toEqual([]);
   });
 
+  test("without a limit asked for, the answer may be as long as the model's can", async () => {
+    const sent = stub(either);
+    for (const row of ROWS.filter(openRouterUsesMessages)) {
+      await turn({ model: row.upstreamId });
+      expect([row.key, sent.at(-1)!.body["max_tokens"]]).toEqual([row.key, row.maxOutputTokens!.value]);
+    }
+  });
+
   test("the answer: thinking, text, the cache's tokens, and the cost when OpenRouter states it", async () => {
-    stub((_one, n) => messagesAnswer(n === 0 ? {} : { cost: 0.0123, is_byok: false }));
+    stub((_one, n) => messagesAnswer([{}, { cost: 0.0123, is_byok: false }, { cost: 0.0006 }, { cost: 0.0006, is_byok: true }][n]));
     const events = await turn();
     expect(text(events)).toBe("over messages");
     expect(JSON.stringify(events)).toContain('"SIG"');
@@ -154,6 +164,8 @@ describe("a request over the Messages API", () => {
     expect(usage(events)).toMatchObject({ inputTokens: 9, outputTokens: 30, cacheReadTokens: 4000, cacheWriteTokens: 120 });
     expect("reportedCostUsd" in usage(events)).toBe(false);
     expect(usage(await turn())).toMatchObject({ reportedCostUsd: 0.0123 });
+    // With a provider key of one's own the cost is OpenRouter's fee alone. Not being told whose key it was is not a no.
+    for (const _ of ["not said", "the person's own key"]) expect("reportedCostUsd" in usage(await turn())).toBe(false);
   });
 });
 
@@ -178,19 +190,73 @@ describe("where the Messages API doesn't serve it", () => {
       { role: "user", content: "go on" },
     ] as ProviderMessageLike[],
   };
-  test("no provider behind it takes what was asked: the turn goes over Chat Completions with all of it, and the next ones at once", async () => {
-    for (const [status, type, message] of [[404, "not_found_error", "No endpoints found that support the requested features"], [400, "invalid_request_error", "At least one tool must have defer_loading=false and be able to reveal the others."]] as const) {
+  const asPlain = (body: Record<string, any>, sentText: string): void => {
+    expect(body["tools"].map((t: any) => t.function.name)).toEqual(["ToolSearch", "Read", "Late"]);
+    expect(body["reasoning"]).toEqual({ effort: "low" });
+    expect(sentText).toContain("Use Celsius.");
+    expect(sentText).not.toMatch(/defer_loading|configuration_update|output_config/);
+  };
+  // OpenRouter's pages give one thing, that no provider is left, three statuses. Each page's address is beside its words.
+  const NO_PROVIDER = [
+    // https://openrouter.ai/docs/api/reference/errors-and-debugging, "Error Codes"
+    [503, "overloaded_error", "There is no available model provider that meets your routing requirements", "no_provider"],
+    // https://openrouter.ai/docs/guides/routing/provider-selection: "If no provider satisfies both, the request fails with a 404."
+    [404, "not_found_error", "no provider satisfies both", "no_provider"],
+    // https://openrouter.ai/docs/guides/features/server-tools/tool-search, "Client-Side Tool Search"
+    [400, "invalid_request_error", "At least one tool must have defer_loading=false and be able to reveal the others.", "part"],
+    // https://openrouter.ai/docs/cookbook/evaluate-and-optimize/model-migrations/claude-5-5: the field, in the words APIs use for one they don't know
+    [400, "invalid_request_error", "thinking.adaptive.block_binding: Extra inputs are not permitted", "part"],
+    [501, "api_error", "Not Implemented", "operation"],
+  ] as const;
+  for (const [status, type, message, reason] of NO_PROVIDER) {
+    test(`${status} "${message}": the turn goes over Chat Completions at once, with all of it, and so do the next ones`, async () => {
       const sent = stub((one) => (one.url.endsWith("/messages") ? refusal(status, type, message) : chatAnswer()));
       const adapter = shipped();
-      expect(text(await turn(later, adapter))).toBe("over chat");
+      const logs: Array<{ kind: string; detail?: unknown }> = [];
+      const events = await turn(later, adapter, { ...context(), log: (e) => void logs.push(e) });
+      expect(text(events)).toBe("over chat");
+      expect(events.filter((e) => e.type === "retry")).toEqual([]);
       expect(text(await turn(later, adapter))).toBe("over chat");
       expect(sent.map(way)).toEqual(["/messages", "/chat/completions", "/chat/completions"]);
-      const { body } = sent[1]!;
-      expect(body["tools"].map((t: any) => t.function.name)).toEqual(["ToolSearch", "Read", "Late"]);
-      expect(body["reasoning"]).toEqual({ effort: "low" });
-      expect(sent[1]!.text).toContain("Use Celsius.");
-      expect(sent[1]!.text).not.toMatch(/defer_loading|configuration_update|output_config/);
+      asPlain(sent[1]!.body, sent[1]!.text);
+      expect(logs.filter((e) => e.kind === "provider.request.chat").map((e) => e.detail)).toEqual([{ status, reason }]);
+    });
+  }
+
+  const direct = (now?: () => number) =>
+    withOpenRouterMessages(createChatCompletionsAdapter({ descriptors: (id) => ROWS.find((m) => m.upstreamId === id), generatedBaseUrls: () => "https://openrouter.ai/api/v1" }), { catalog, descriptors: (id) => ROWS.find((m) => m.upstreamId === id), generatedBaseUrls: () => "https://openrouter.ai/api/v1", retry: { sleep: async () => {} }, ...(now !== undefined ? { now } : {}) });
+
+  test("an overload is waited out on the Messages API, as before", async () => {
+    // The 503 of the Messages API (https://openrouter.ai/docs/api/reference/errors-and-debugging, "Typed Error Codes" and the example).
+    for (const message of ["Provider is temporarily overloaded", "Service temporarily overloaded", "The upstream provider is temporarily overloaded. Retry after a short delay."]) {
+      const sent = stub((_one, n) => (n < 2 ? refusal(503, "overloaded_error", message) : messagesAnswer()));
+      const events = await turn({}, direct());
+      expect(text(events)).toBe("over messages");
+      expect(events.filter((e) => e.type === "retry")).toHaveLength(2);
+      expect(sent.map(way)).toEqual(["/messages", "/messages", "/messages"]);
     }
+  });
+
+  test("it is remembered for an hour, and only where Chat Completions took the turn", async () => {
+    let clock = 0;
+    const sent = stub((one) => (one.url.endsWith("/messages") ? refusal(404, "not_found_error", "Not found") : chatAnswer()));
+    const adapter = direct(() => clock);
+    for (const minute of [0, 59, 61]) {
+      clock = minute * 60_000;
+      await turn({}, adapter);
+    }
+    expect(sent.map(way)).toEqual(["/messages", "/chat/completions", "/chat/completions", "/messages", "/chat/completions"]);
+    const both = stub(() => refusal(404, "not_found_error", "No such model"));
+    const other = direct();
+    for (const _ of [1, 2]) expect(failure(await turn({}, other))?.message).toContain("No such model");
+    expect(both.map(way)).toEqual(["/messages", "/chat/completions", "/messages", "/chat/completions"]);
+  });
+
+  test("a limit that says when it resets is read as on Chat Completions", async () => {
+    // https://openrouter.ai/docs/api/reference/limits: `X-RateLimit-Reset`, in milliseconds
+    const reset = Date.now() + 3 * 3_600_000;
+    stub(() => Response.json({ type: "error", error: { type: "rate_limit_error", message: "Rate limit exceeded" } }, { status: 429, headers: { "x-ratelimit-reset": String(reset) } }));
+    expect(failure(await turn())).toMatchObject({ code: "rate_limit", retryable: false, mayFallBack: true });
   });
 
   test("no credit, a wrong key and an ordinary bad request are told as they are", async () => {

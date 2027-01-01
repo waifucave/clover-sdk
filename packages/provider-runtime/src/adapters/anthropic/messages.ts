@@ -73,7 +73,7 @@ import { contentWithReasoningBlocks } from "../../continuity/reasoning-blocks.ts
 import { parseSse, type SseEvent, type SseOptions } from "../../sse.ts";
 import { FAST_RETRY_MAX_MS, isSpeedLimitStatus, sleepFor, speedDowngradeNote, speedLimitNote, variantOf, wireModelIdFor } from "../speed.ts";
 import { hostDeltaUsage, hostMessagesBody } from "./hosts.ts";
-import { reportedCostUsd } from "../../reported-cost.ts";
+import { reportedMessagesCostUsd } from "../../reported-cost.ts";
 import { MESSAGE_THREAD_MODELS, MessageThreadBook, ReplyFold, messageThreadsEnabled, onCatalogEndpoint, type ThreadTurn } from "./threads.ts";
 import { ANTHROPIC_BEARER_PROVIDER_IDS, ANTHROPIC_CONSOLE_CREDENTIAL_ACCOUNT, CONSOLE_BEARER } from "./console-oauth.ts";
 import type {
@@ -180,6 +180,8 @@ export interface MessagesTransport {
   authorization?(ctx: ProviderContext): Promise<Record<string, string>>;
   /** The betas a request's body needs, as this platform has them: one it doesn't list for the model left out, its own added, none where it adds them itself. */
   betas?(named: string[], body: Record<string, unknown>, descriptor: WinterModelDescriptor | undefined): string[];
+  /** A refusal that says this place doesn't take the API as it was asked, which the adapter around this one answers another way. It is told at once: not tried again, and no message of the conversation is blamed for it. */
+  notServed?(error: ProviderError, ctx: ProviderContext): boolean;
   /** Amazon Bedrock: every try signs its own address and bytes, the betas are in the body, and the answer comes in AWS's framing. */
   signed?: SignedTransport;
   readonly credentialKinds: readonly CredentialMaterial["kind"][];
@@ -2148,7 +2150,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           // M-8: the stream log counts the COMMITTED attempt's bytes, not every abandoned retry's too.
           bytes = 0;
           let res: Response;
-          let refusalOf: (status: number, headers: Headers, text: string) => ProviderError = normalizeHttpError;
+          let refusalOf = (status: number, headers: Headers, text: string): ProviderError => normalizeHttpError(status, headers, text, [], ctx.connection.providerId);
           for (;;) {
             const sent = thread.request(body, headers);
             const call = callOf(ctx, "messages", sent.body);
@@ -2196,6 +2198,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
           if (!res.ok) {
             const text = await readRefusalBody(res);
             const normalized = refineVendorError(ctx.connection.providerId, text, refusalOf(res.status, res.headers, text));
+            if (transport?.notServed?.(normalized, ctx) === true) throw new ProviderRequestError({ ...normalized, retryable: false });
             // WS-23: the context-overflow 400 is TYPED here, where the full body is still in hand, so
             // the engine's reactive compaction reads a flag rather than re-parsing a capped message.
             throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);
@@ -2430,7 +2433,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             const hostUsage = hostDeltaUsage(ctx.connection.providerId, usage);
             if (hostUsage !== undefined) ({ inputTokens, cacheReadTokens } = hostUsage);
             if (typeof usage?.["speed"] === "string") reportedSpeed = usage["speed"];
-            reportedCost = reportedCostUsd(ctx.connection.providerId, usage) ?? reportedCost;
+            reportedCost = reportedMessagesCostUsd(ctx.connection.providerId, usage) ?? reportedCost;
             // A reply a fallback model wrote is not stored in the thread (the page's "Use fallbacks with a thread").
             if (Array.isArray(usage?.["iterations"]) && (usage["iterations"] as unknown[]).some((i) => i !== null && typeof i === "object" && (i as Record<string, unknown>)["type"] === "fallback_message")) holder.fallbackModel = true;
             break;

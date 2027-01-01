@@ -154,6 +154,16 @@ describe("a request through InvokeModel", () => {
     expect(seen.size).toBe(19);
   });
 
+  test("without a limit asked for, the answer may be as long as the model's can, as on Converse", async () => {
+    const sent = stub(hello);
+    for (const row of ROWS.filter(bedrockUsesInvokeModel)) {
+      await turn({ model: row.upstreamId });
+      expect([row.key, sent.at(-1)!.body["max_tokens"]]).toEqual([row.key, row.maxOutputTokens!.value]);
+    }
+    await turn({ maxOutputTokens: 900 });
+    expect(sent.at(-1)!.body["max_tokens"]).toBe(900);
+  });
+
   test("an effort alone doesn't make a 4.x model think, and a number is a step of the five", async () => {
     const sent = stub(hello);
     await turn({ model: "us.anthropic.claude-opus-4-8", effort: 5 });
@@ -248,8 +258,73 @@ describe("where InvokeModel isn't served", () => {
     expect(sent.map(way)).toEqual(["invoke-with-response-stream", "converse-stream"]);
   });
 
-  test("a model the account can't use, a wrong model id and an ordinary bad request are told as they are", async () => {
-    for (const [status, type, message] of [[403, "AccessDeniedException", "no access"], [404, "ResourceNotFoundException", "Could not resolve the foundation model"], [400, "ValidationException", "messages: at least one message is required"]] as const) {
+  // Words of AWS's own pages: the placement rule and the refused effort (claude-messages-mid-conversation-system.html, "Placement
+  // rules" and below), the rest by the names of the parts (model-parameters-anthropic-claude-messages-tool-use.html).
+  test("a part of the request that isn't known there means Converse in the same turn, without a try at mending the conversation", async () => {
+    for (const message of [
+      "messages.0: a system message cannot be the first entry in messages",
+      "messages.2.output_config: Extra inputs are not permitted",
+      'messages.2.role: Input should be \'user\' or \'assistant\'',
+      "tools.1.defer_loading: Extra inputs are not permitted",
+      "messages.2.content.0.tool_result.content.0: Input tag 'tool_reference' found using 'type' does not match any of the expected tags",
+      "thinking.adaptive.block_binding: Extra inputs are not permitted",
+    ]) {
+      const logs: Array<{ kind: string; detail?: unknown }> = [];
+      const sent = stub((one) => (one.url.endsWith("/converse-stream") ? converseHello() : refusal(400, "ValidationException", message)));
+      expect([message, text(await turn({ effort: "high", tools: [tool("Read"), tool("ToolSearch"), tool("Late", true), tool("Third", true)], messages: conversation }, { ...context(), log: (e) => void logs.push(e) }))]).toEqual([message, "from converse"]);
+      expect([message, sent.map(way)]).toEqual([message, ["invoke-with-response-stream", "converse-stream"]]);
+      // The log has the kind of the reason, nothing of what was said.
+      expect(logs.filter((e) => e.kind === "provider.request.converse").map((e) => e.detail)).toEqual([{ status: 400, reason: message.includes("block_binding") ? "beta" : "part" }]);
+    }
+  });
+
+  test("an operation that isn't implemented is not asked for again and again", async () => {
+    const sent = stub((one) => (one.url.endsWith("/converse-stream") ? converseHello() : refusal(501, undefined, "Not Implemented")));
+    const events = await turn({}, context(gateway));
+    expect(text(events)).toBe("from converse");
+    expect(events.filter((e) => e.type === "retry")).toEqual([]);
+    expect(sent.map(way)).toEqual(["invoke-with-response-stream", "converse-stream"]);
+  });
+
+  test("a company's gateway that forbids the operation gets Converse once; refused there too, that is the error shown and nothing is remembered", async () => {
+    for (const baseUrl of ["http://127.0.0.1:9", "https://abc123.execute-api.us-east-1.amazonaws.com/prod"]) {
+      const connection = { baseUrl, ...(baseUrl.startsWith("http:") ? { local: true } : {}) };
+      const sent = stub((one) => (one.url.endsWith("/converse-stream") ? converseHello() : refusal(403, undefined, "this route is not allowed")));
+      const adapter = adapterFor();
+      expect(text(await turn({}, context(connection), adapter))).toBe("from converse");
+      await turn({}, context(connection), adapter);
+      expect(sent.map(way)).toEqual(["invoke-with-response-stream", "converse-stream", "converse-stream"]);
+
+      const both = stub((one) => refusal(403, undefined, one.url.endsWith("/converse-stream") ? "no Converse for you either" : "this route is not allowed"));
+      const other = adapterFor();
+      for (const _ of [1, 2]) expect(failure(await turn({}, context(connection), other))).toMatchObject({ code: "auth", status: 403, message: expect.stringContaining("no Converse for you either") });
+      expect(both.map(way)).toEqual(["invoke-with-response-stream", "converse-stream", "invoke-with-response-stream", "converse-stream"]);
+    }
+  });
+
+  test("on AWS's own address, a VPC endpoint's included, a 403 stays as it is", async () => {
+    for (const baseUrl of [undefined, "https://bedrock-runtime.us-east-1.amazonaws.com", "https://bedrock-runtime-fips.us-east-1.amazonaws.com", "https://vpce-0ab-cd.bedrock-runtime.us-east-1.vpce.amazonaws.com"]) {
+      const sent = stub(() => refusal(403, "AccessDeniedException", "You don't have access to the model"));
+      expect(failure(await turn({}, context(baseUrl === undefined ? {} : { baseUrl })))).toMatchObject({ code: "auth", message: expect.stringContaining("You don't have access to the model") });
+      expect([baseUrl, sent.map(way)]).toEqual([baseUrl, ["invoke-with-response-stream"]]);
+    }
+  });
+
+  test("it is remembered for an hour, then InvokeModel is asked again", async () => {
+    let clock = Date.parse("2027-01-01T12:00:00Z");
+    const sent = stub((one) => (one.url.endsWith("/converse-stream") ? converseHello() : new Response("not found", { status: 404 })));
+    const adapter = adapterFor({ now: () => new Date(clock) });
+    await turn({}, context(gateway), adapter);
+    clock += 59 * 60_000;
+    await turn({}, context(gateway), adapter);
+    expect(sent.map(way)).toEqual(["invoke-with-response-stream", "converse-stream", "converse-stream"]);
+    clock += 2 * 60_000;
+    await turn({}, context(gateway), adapter);
+    expect(sent.slice(3).map(way)).toEqual(["invoke-with-response-stream", "converse-stream"]);
+  });
+
+  test("a wrong model id and an ordinary bad request are told as they are", async () => {
+    for (const [status, type, message] of [[404, "ResourceNotFoundException", "Could not resolve the foundation model"], [400, "ValidationException", "messages: at least one message is required"], [400, "ValidationException", "system: text content blocks must be non-empty"]] as const) {
       const sent = stub(() => refusal(status, type, message));
       expect(failure(await turn({}, context(gateway)))?.message).toContain(message);
       expect(sent.map(way)).toEqual(["invoke-with-response-stream"]);

@@ -13,18 +13,20 @@
 //
 // Every other maker's models stay on Chat Completions. A withheld tool on a model without native support is refused there
 // for an account that isn't admitted yet, and Chat has the effort change for the GPT-6 models already.
-import { openRouterUsesMessages, type WinterCatalog } from "@waifucave/clover-provider-catalog";
+import { openRouterUsesMessages, type WinterCatalog, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import type { ProviderAdapter, ProviderContext, ProviderError, ProviderEvent, TurnRequest } from "../types.ts";
 import { ProviderRequestError } from "../http.ts";
 import { createAnthropicMessagesAdapter, type AnthropicAdapterOptions, type MessagesTransport } from "./anthropic/messages.ts";
 import { resolveAuth, resolveEndpoint, type OpenAiAdapterOptions } from "./openai/shared.ts";
-import { elsePlainWire, forPlainWire } from "./second-wire.ts";
+import { PlainPlaces, elsePlainWire, forPlainWire } from "./second-wire.ts";
 
 /** The provider this is for. */
 const OPENROUTER = "openrouter";
 
 export interface OpenRouterMessagesOptions extends Pick<OpenAiAdapterOptions, "descriptors" | "generatedBaseUrls">, Pick<AnthropicAdapterOptions, "retry" | "requestTimeoutMs"> {
   catalog: WinterCatalog;
+  /** The clock, for a test. */
+  now?: () => number;
 }
 
 function transport(id: string, options: OpenRouterMessagesOptions): MessagesTransport {
@@ -44,6 +46,7 @@ function transport(id: string, options: OpenRouterMessagesOptions): MessagesTran
       return headers;
     },
     betas: () => [],
+    notServed: (error) => refusesMessages(error) !== undefined,
   };
 }
 
@@ -56,7 +59,7 @@ export function withOpenRouterMessages(chat: ProviderAdapter, options: OpenRoute
     ...(options.requestTimeoutMs !== undefined ? { requestTimeoutMs: options.requestTimeoutMs } : {}),
   });
   /** Where the Messages API turned out not to serve a model: an address without it, or an account whose providers don't take what was asked. */
-  const chatOnly = new Set<string>();
+  const chatOnly = new PlainPlaces(options.now);
 
   function streamTurn(req: TurnRequest, ctx: ProviderContext): AsyncIterable<ProviderEvent> {
     const row = ctx.connection.providerId === OPENROUTER ? options.descriptors?.(req.model, OPENROUTER) : undefined;
@@ -66,23 +69,37 @@ export function withOpenRouterMessages(chat: ProviderAdapter, options: OpenRoute
     const place = `${ctx.connection.baseUrl ?? ""}|${row.key}`;
     const plain = (): AsyncIterable<ProviderEvent> => chat.streamTurn(forPlainWire(req), ctx);
     if (chatOnly.has(place)) return plain();
-    return elsePlainWire(messages.streamTurn(withoutNone(req), ctx), plain, notServed, (error) => {
-      chatOnly.add(place);
-      ctx.log({ kind: "provider.request.chat", providerId: OPENROUTER, model: req.model, detail: { status: error.status ?? 0 } });
+    return elsePlainWire({
+      first: () => messages.streamTurn(asked(req, row), ctx),
+      plain,
+      reason: refusesMessages,
+      onFallback: (error, reason) => ctx.log({ kind: "provider.request.chat", providerId: OPENROUTER, model: req.model, detail: { status: error.status ?? 0, reason } }),
+      onServed: () => chatOnly.add(place),
     });
   }
   return { ...chat, streamTurn };
 }
 
-/** `none` is a level of OpenRouter's Chat Completions; the Messages API says it with `thinking` (its `output_config.effort` has five levels, low to max). */
-function withoutNone(req: TurnRequest): TurnRequest {
-  if ((req.effort as string | undefined) !== "none") return req;
-  const { effort: _none, ...rest } = req;
+/**
+ * `none` is a level of OpenRouter's Chat Completions; the Messages API says it with `thinking` (its `output_config.effort` has
+ * five levels, low to max). And where no limit is asked the answer may be as long as the model's can, as on Chat Completions,
+ * whose `max_tokens` is optional (https://openrouter.ai/docs/api/reference/parameters).
+ */
+function asked(req: TurnRequest, row: WinterModelDescriptor): TurnRequest {
+  const maxOutputTokens = req.maxOutputTokens ?? row.maxOutputTokens?.value;
+  const limited = { ...req, ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}) };
+  if ((req.effort as string | undefined) !== "none") return limited;
+  const { effort: _none, ...rest } = limited;
   return { ...rest, thinking: { type: "disabled" } };
 }
 
-/** No such address here, or no provider behind it that takes what was asked. Anything else Chat Completions would refuse just the same. */
-function notServed({ status, message }: ProviderError): boolean {
-  if (status === 404 || status === 405 || status === 501) return true;
-  return status === 400 && /defer_loading|able to reveal|\bblock_binding\b/i.test(message);
+/** No provider is left for what was asked. OpenRouter's pages give it three statuses: 503 (errors), 404 (provider selection), 400 (tool search). */
+const NO_PROVIDER = /\bno (?:[a-z]+ ){0,3}(?:provider|endpoint)s?\b/i;
+
+/** Why a refusal means that the Messages API doesn't serve this: no such address, no provider behind it for what was asked, or a part it doesn't take. Anything else Chat Completions would refuse just the same. */
+function refusesMessages({ status, message }: ProviderError): string | undefined {
+  if (status === 405 || status === 501) return "operation";
+  if ((status === 400 || status === 404 || status === 503) && NO_PROVIDER.test(message)) return "no_provider";
+  if (status === 404) return "not_found";
+  return status === 400 && /\bdefer_loading\b|able to reveal|\bblock_binding\b/i.test(message) ? "part" : undefined;
 }

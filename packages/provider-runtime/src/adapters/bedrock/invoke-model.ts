@@ -43,6 +43,8 @@ export interface InvokeModelDeps {
   sign(ctx: ProviderContext, policy: EndpointPolicy, url: string, body: Uint8Array): Promise<{ headers: Record<string, string>; secrets: string[] }>;
   refusal(status: number, headers: Headers, body: string, secrets: readonly string[]): ProviderError;
   exception(type: string, detail: string): ProviderError;
+  /** `refusesInvokeModel` for this connection's address. */
+  notServed(error: ProviderError, ctx: ProviderContext): string | undefined;
   read<T>(read: Promise<T>, stallTimeoutMs: number, signal: AbortSignal | undefined): Promise<T>;
 }
 
@@ -62,17 +64,14 @@ export function bedrockMessagesTransport(deps: InvokeModelDeps, identity: { id: 
       ...named.filter((beta) => beta !== INTERLEAVED_THINKING_BETA || descriptor?.canonicalModelId !== "claude-sonnet-4.5"),
       ...(body["output_config"] !== undefined && descriptor?.canonicalModelId === "claude-opus-4.5" ? [OPUS_45_EFFORT_BETA] : []),
     ],
+    notServed: (error, ctx) => deps.notServed(error, ctx) !== undefined,
     signed: {
       descriptor: deps.descriptor,
       async sign(ctx, policy, url, body) {
         const { headers, secrets } = await deps.sign(ctx, policy, url, new TextEncoder().encode(body));
         return {
           headers,
-          refusal(status, answered, text) {
-            const error = deps.refusal(status, answered, text, secrets);
-            // "Not implemented" is no outage: asking ten times over changes nothing.
-            return status === 501 ? { ...error, retryable: false } : error;
-          },
+          refusal: (status, answered, text) => deps.refusal(status, answered, text, secrets),
         };
       },
       events: (response, options) => invokeModelEvents(response, options, deps),
@@ -151,18 +150,29 @@ export function thinksOnlyWhenAsked(row: WinterModelDescriptor): boolean {
   return /^claude-(?:opus|sonnet|haiku)-4(?:\.|$)/.test(row.canonicalModelId);
 }
 
+/** AWS's own address for these calls, a VPC endpoint's or a FIPS one's included. An API Gateway in front of it is the company's, whatever its domain. */
+export function isBedrockRuntimeHost(baseUrl: string): boolean {
+  return URL.canParse(baseUrl) && /(?:^|\.)bedrock-runtime(?:-fips)?\.[a-z0-9.-]+\.(?:amazonaws\.com(?:\.cn)?|api\.aws)$/i.test(new URL(baseUrl).hostname);
+}
+
+/** What AWS's pages say of a part of the request that a model or a place doesn't take: withheld tools and references to them
+ *  (.../model-parameters-anthropic-claude-messages-tool-use.html), a system message inside the conversation
+ *  (.../claude-messages-mid-conversation-system.html), an effort in one (.../claude-messages-adaptive-thinking.html). */
+const UNKNOWN_PART = /\bdefer_loading\b|\btool_reference\b|\bmessages\.\d+\.(?:role|output_config)\b|\brole\b.{0,40}\bsystem\b|\bsystem\b.{0,40}\b(?:role|message|entry)\b/i;
+
 /**
- * Whether a refusal says that this CONNECTION doesn't take InvokeModel as it was asked, so the same turn may go through
- * Converse: the operation isn't there (a gateway built for Converse), or a beta name isn't known in this place. Nothing
- * else: a model the account can't use, a limit or a bad request would be refused by Converse just the same.
+ * Why a refusal means that this CONNECTION doesn't take InvokeModel as it was asked, so that the same turn may go through
+ * Converse: the operation isn't there (a gateway built for Converse), a beta or a part of the request isn't known in this
+ * place, or a gateway doesn't let the operation through. Anything else Converse would refuse just the same: a limit, another
+ * bad request, and on AWS's own address a model the account can't use.
  */
-export function refusesInvokeModel(error: ProviderError, ownEndpoint: boolean): boolean {
-  const { status, providerCode, message } = error;
-  if (status === 405 || status === 501) return true;
-  if (status === 404) return providerCode === undefined || providerCode === "UnknownOperationException";
-  // What Amazon API Gateway answers for a route it doesn't have. AWS's own endpoint means the signature by it.
-  if (status === 403) return !ownEndpoint && (providerCode === "MissingAuthenticationTokenException" || /missing authentication token/i.test(message));
-  return status === 400 && /invalid beta flag|\banthropic_beta\b|\bblock_binding\b/i.test(message);
+export function refusesInvokeModel({ status, providerCode, message }: ProviderError, ownEndpoint: boolean): string | undefined {
+  if (status === 405 || status === 501) return "operation";
+  if (status === 404) return providerCode === undefined || providerCode === "UnknownOperationException" ? "operation" : undefined;
+  if (status === 403) return ownEndpoint ? undefined : "forbidden";
+  if (status !== 400) return undefined;
+  if (/invalid beta flag|\banthropic_beta\b|\bblock_binding\b/i.test(message)) return "beta";
+  return UNKNOWN_PART.test(message) ? "part" : undefined;
 }
 
 /** What the Messages dialect calls each picture format Converse's table takes, `image/jpg` included. */

@@ -13,7 +13,8 @@
 //   2. haiku-cache    the SAME prefix again: PASS when the provider reports a cache read (W1).
 //   3. haiku-cost     PASS when OpenRouter's `usage.cost` arrived as `reportedCostUsd` on both calls (W5). OpenRouter's
 //                     schema states the field for an unstreamed answer only, so a FAIL here says that a streamed one has
-//                     none and the list price stands in its place.
+//                     none (or doesn't say `is_byok: false` with it; the diagnostics of step 5 name the keys) and the
+//                     list price stands in its place.
 //   4. sonnet-param   checked on the OUTGOING request before anything is judged on the response: PASS when it went to
 //                     `/messages` with `output_config: { effort: "high" }` and adaptive thinking.
 //   5. sonnet-call    openrouter/anthropic/claude-sonnet-5.5 at effort `high`, asked a question that
@@ -246,7 +247,7 @@ function installDryRunResponder() {
     sse([
       { type: "message_start", message: { id: "dry", type: "message", role: "assistant", model: "dry", content: [], usage: { input_tokens: 100, output_tokens: 1, ...usage } } },
       ...blocks.flatMap(([content_block, ...deltas], index) => [{ type: "content_block_start", index, content_block }, ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })), { type: "content_block_stop", index }]),
-      { type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 6, cost: 0.0002 } },
+      { type: "message_delta", delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 6, cost: 0.0002, is_byok: false } },
       { type: "message_stop" },
     ]);
   const text = (words) => [{ type: "text", text: "" }, { type: "text_delta", text: words }];
