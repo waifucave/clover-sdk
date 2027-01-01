@@ -2004,7 +2004,7 @@ function registerEquivalenceScenarios(legA: LegName, legB: LegName): void {
         expect(b.thrown).toBeUndefined();
 
         // The shape of a real tool round: text+call, the tool result, then the final answer.
-        expect(a.trace.map((e) => e.kind)).toEqual(["system/init", "assistant", "user", "assistant", "result", "exit"]);
+        expect(a.trace.map((e) => e.kind)).toEqual(["system/init", "system/request_sent", "assistant", "user", "system/request_sent", "assistant", "result", "exit"]);
 
         // R6-9: `system/init.model` is WHAT THE CALLER PASSED, and the RESOLVED identity rides the
         // Winter-only extension -- WRITTEN BY PRODUCTION, on a real spawned process, not by a test.
@@ -2018,7 +2018,7 @@ function registerEquivalenceScenarios(legA: LegName, legB: LegName): void {
         expect(init.winter_provider?.authRefKind).toBe("inline");
 
         // The final text came from the FAKE, so the whole chain ran.
-        const final = a.trace[3]!.payload as { message: { content: Array<{ type: string; text?: string }> } };
+        const final = a.trace[5]!.payload as { message: { content: Array<{ type: string; text?: string }> } };
         expect(final.message.content.some((blk) => blk.type === "text" && blk.text === SCENARIO_FINAL_TEXT)).toBe(true);
 
         // GROUND TRUTH: two requests per leg, on this family's own path, and NO privileged header on

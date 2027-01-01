@@ -321,7 +321,7 @@ describe("Google GenerateContent: a thought part's signature is never re-keyed (
       const ctx = googleContext(fake.url);
       const byDefault = [];
       for await (const e of adapter.streamTurn({ model: GOOGLE_MODELS.lateUsageDefault, messages: [{ role: "user", content: "go" }] }, ctx)) byDefault.push(e);
-      expect(byDefault.map((e) => e.type)).toEqual(["message_start", "text_delta", "native_state", "usage", "done"]);
+      expect(byDefault.map((e) => e.type)).toEqual(["request_sent", "message_start", "text_delta", "native_state", "usage", "done"]);
       const before = fake.requests.length;
 
       const refused = [];

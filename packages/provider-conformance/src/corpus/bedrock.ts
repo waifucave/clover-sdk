@@ -418,7 +418,7 @@ export function bedrockCorpusCases(harness: BedrockHarness): Partial<Record<Corp
     "streaming-order": async () => {
       const events = await turn({});
       const types = events.map((e) => e.type);
-      assert(JSON.stringify(types) === JSON.stringify(["message_start", "text_delta", "usage", "done"]), `unexpected event order: ${types.join(", ")}`);
+      assert(JSON.stringify(types) === JSON.stringify(["request_sent", "message_start", "text_delta", "usage", "done"]), `unexpected event order: ${types.join(", ")}`);
       const done = events[events.length - 1];
       assert(done?.type === "done" && done.stopReason === "end_turn", "the stream did not end with end_turn");
     },

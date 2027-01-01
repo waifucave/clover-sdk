@@ -2163,6 +2163,7 @@ export function createAnthropicMessagesAdapter(opts: AnthropicAdapterOptions = {
             // the engine's reactive compaction reads a flag rather than re-parsing a capped message.
             throw isAnthropicPromptTooLong(res.status, text) ? Object.assign(new ProviderRequestError(normalized), { contextOverflow: true as const }) : historyRequestError(normalized, text);
           }
+          emit({ type: "request_sent" });
           if (res.body === null) throw new ProviderRequestError(malformed("a 200 response with no body at all"));
           const opened = await openCommittedStream(
             parseSse(res.body, {

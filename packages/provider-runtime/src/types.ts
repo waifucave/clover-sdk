@@ -459,6 +459,13 @@ export type ProviderEvent =
    * a bare `string` here only made a consumer's exhaustive switch impossible to write.
    */
   | { type: "retry"; attempt: number; maxRetries: number; retryDelayMs: number; errorStatus?: number; error: SdkAssistantMessageError }
+  /**
+   * The provider HAS this request: it took it and its answer has begun (the headers of a good answer, or the first event
+   * of one over a WebSocket), which can be long before the first `message_start`. Carries nothing of the answer, so it
+   * never counts as the stream's start: what fails after it is retried, or goes to a fallback, as before it. An adapter
+   * that doesn't say it is read by its first event.
+   */
+  | { type: "request_sent" }
   /** A LOGIN-FLOW progress channel (codex-oauth login/refresh only), never the credential-failure frame — a bad key is a `ProviderError` with `code: "auth"`. */
   | { type: "auth_status"; isAuthenticating: boolean; output?: string[]; error?: string }
   /**

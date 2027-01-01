@@ -12,6 +12,7 @@
 //   - `thinking_tokens` is deliberately NOT gated on it (item (b): "notably it is not tied to
 //     `includePartialMessages`, which matters: a host that never opts into `stream_event` still gets
 //     thinking progress"). So its digest runs BEFORE the `stream_event` gate, never after.
+//   - `request_sent` is Winter's own and ungated: a host that takes no `stream_event` still wants to know.
 //   - `api_retry`, `rate_limit_event` and `auth_status` carry no gating option on the pin either.
 //
 // AND THE SINK ITSELF IS THE GATE FOR AUXILIARY CALLS (R6-G): a compaction, classifier, advisor or
@@ -86,6 +87,10 @@ export function createStreamFrameSink(deps: StreamFrameSinkDeps): ProviderStream
         session_id: deps.sessionId,
         ...ttft,
       });
+    },
+
+    onRequestSent() {
+      write({ type: "system", subtype: "request_sent", parent_tool_use_id: null, uuid: randomUUID(), session_id: deps.sessionId });
     },
 
     onRetry(info) {

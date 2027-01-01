@@ -179,6 +179,7 @@ export function openAiCorpusCases(harness: CorpusHarness): Partial<Record<Corpus
       const delta = types.indexOf("tool_call_delta");
       const end = types.indexOf("tool_call_end");
       const done = types.indexOf("done");
+      assert(types[0] === "request_sent" && types.filter((t) => t === "request_sent").length === 1, `the answered request was not said first, once: [${types.join(", ")}]`);
       assert(start >= 0 && delta > start && end > delta && done > end, `the normalized events were reordered or coalesced: [${types.join(", ")}]`);
       assert(types.filter((t) => t === "done").length === 1, `the turn reported completion ${types.filter((t) => t === "done").length} times`);
     },

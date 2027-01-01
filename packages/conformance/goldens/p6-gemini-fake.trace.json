@@ -71,6 +71,16 @@
   {
     "sequence": 1,
     "direction": "runtime-to-host",
+    "kind": "system/request_sent",
+    "payload": {
+      "type": "system",
+      "subtype": "request_sent",
+      "parent_tool_use_id": null
+    }
+  },
+  {
+    "sequence": 2,
+    "direction": "runtime-to-host",
     "kind": "assistant",
     "payload": {
       "type": "assistant",
@@ -93,7 +103,7 @@
     }
   },
   {
-    "sequence": 2,
+    "sequence": 3,
     "direction": "runtime-to-host",
     "kind": "user",
     "payload": {
@@ -111,7 +121,17 @@
     }
   },
   {
-    "sequence": 3,
+    "sequence": 4,
+    "direction": "runtime-to-host",
+    "kind": "system/request_sent",
+    "payload": {
+      "type": "system",
+      "subtype": "request_sent",
+      "parent_tool_use_id": null
+    }
+  },
+  {
+    "sequence": 5,
     "direction": "runtime-to-host",
     "kind": "assistant",
     "payload": {
@@ -127,7 +147,7 @@
     }
   },
   {
-    "sequence": 4,
+    "sequence": 6,
     "direction": "runtime-to-host",
     "kind": "result",
     "payload": {

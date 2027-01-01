@@ -35,6 +35,12 @@ describe("per-frame gating: `stream_event` is gated, everything else is not", ()
     expect(subtypesOf(on.frames)).toEqual(["stream_event"]);
   });
 
+  test("`request_sent` is UNGATED and carries no thread of its own", () => {
+    const { sink, frames } = harness();
+    sink.onRequestSent?.();
+    expect(frames).toMatchObject([{ type: "system", subtype: "request_sent", parent_tool_use_id: null, session_id: "sess" }]);
+  });
+
   test("api_retry / rate_limit_event / auth_status / reasoning_summary are UNGATED", () => {
     // None of the four carries a gating option on the pin, so a host that never opts into
     // `stream_event` still receives every one of them.

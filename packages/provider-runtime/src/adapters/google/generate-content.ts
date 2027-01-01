@@ -751,6 +751,7 @@ export function createGoogleFamilyAdapter(transport: GoogleTransport, opts: Goog
             const text = await readRefusalBody(res);
             throw historyRequestError(normalizeHttpError(res.status, res.headers, text), text);
           }
+          emit({ type: "request_sent" });
           policy.commit();
           return res;
         },

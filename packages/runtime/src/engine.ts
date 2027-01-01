@@ -754,6 +754,7 @@ function withoutLoadedTools(block: Extract<ContentBlock, { type: "tool_result" }
 function wireNamedSink(sink: ProviderStreamSink, table: WireTable): ProviderStreamSink {
   return {
     onStreamEvent: (event) => sink.onStreamEvent(streamEventFromWire(event, table)),
+    onRequestSent: () => sink.onRequestSent?.(),
     onRetry: (info) => sink.onRetry(info),
     onRateLimit: (info) => sink.onRateLimit(info),
     onAuthStatus: (info) => sink.onAuthStatus(info),
@@ -971,6 +972,8 @@ export type ProviderRawStreamEvent = WireStreamEvent;
  */
 export interface ProviderStreamSink {
   onStreamEvent(event: ProviderRawStreamEvent): void;
+  /** The provider has this generation's request: once, before any of its stream events. The Winter-only `system/request_sent` frame. */
+  onRequestSent?(): void;
   onRetry(info: RetryInfo): void;
   /**
    * R6-B: SUBSCRIPTION-QUOTA states ONLY, and the payload's own `kind` says so. An HTTP 429 is NOT

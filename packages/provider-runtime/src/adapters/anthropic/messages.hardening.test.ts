@@ -204,8 +204,8 @@ describe("WS-23 item 4: a mid-stream `overloaded_error` BEFORE any content retri
     expect(events.filter((e) => e.type === "message_start")).toHaveLength(1);
     expect(events.filter((e) => e.type === "text_delta").map((e) => (e as { text: string }).text)).toEqual(["second try"]);
     expect(done(events)?.stopReason).toBe("end_turn");
-    // Retry events precede every stream event.
-    expect(events[0]!.type).toBe("retry");
+    // Retry events precede every stream event. Each of the two requests was answered, and said so.
+    expect(events.slice(0, 4).map((e) => e.type)).toEqual(["request_sent", "retry", "request_sent", "message_start"]);
   });
 
   test("bounded: an endpoint that stays overloaded exhausts the budget and fails TYPED -- retryable, so the engine's fallback may engage", async () => {
@@ -231,7 +231,7 @@ describe("WS-23 item 4: a mid-stream `overloaded_error` BEFORE any content retri
     const cleanEvents = await collect(clean.url);
     expect(clean.requests).toHaveLength(1);
     expect(cleanEvents.some((e) => e.type === "retry")).toBe(false);
-    expect(cleanEvents[0]!.type).toBe("message_start");
+    expect(cleanEvents.slice(0, 2).map((e) => e.type)).toEqual(["request_sent", "message_start"]);
     expect(error(cleanEvents)?.error).toMatchObject({ code: "network" });
 
     // Shape 2 (Linux CI): the body read THROWS after `message_start`.
@@ -251,7 +251,7 @@ describe("WS-23 item 4: a mid-stream `overloaded_error` BEFORE any content retri
     expect(torn.requests).toHaveLength(1);
     expect(tornEvents.some((e) => e.type === "retry")).toBe(false);
     // `message_start` reached the consumer first, so the fold marks the failure committed.
-    expect(tornEvents[0]!.type).toBe("message_start");
+    expect(tornEvents.slice(0, 2).map((e) => e.type)).toEqual(["request_sent", "message_start"]);
     expect(error(tornEvents)?.error).toMatchObject({ code: "network" });
   });
 

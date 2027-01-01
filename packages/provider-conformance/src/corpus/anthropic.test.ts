@@ -364,6 +364,7 @@ describe("Anthropic Messages: the descriptor's own completion event (Minor 7)", 
       // 0.0.47: the LIVE reasoning block is not held -- it streams and closes at the wire's own block
       // end, whatever event the row names for the replayable block.
       expect(events.map((e) => e.type)).toEqual([
+        "request_sent",
         "message_start",
         "reasoning_progress",
         "reasoning_progress",

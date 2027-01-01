@@ -212,6 +212,19 @@ describe("the door and the adapter", () => {
     expect(JSON.parse(log().find((l) => l.startsWith("ask "))!.slice(4)).messages[0]).toEqual({ role: "system", content: "Be brief." });
     await until(() => engine.state() === "off");
   });
+  test("the host hears when the loaded model has a chat's request, before anything is answered; never for one that couldn't be loaded", async () => {
+    const order: string[] = [];
+    const { engine } = engineFor();
+    const door = await openLocalEngineDoor(engine, { sent: (chat) => { order.push(`sent ${chat} ${engine.state()}`); } });
+    for await (const e of adapter().streamTurn(ask("hi"), ctxFor({ baseUrl: door.addressOf("chat-1"), local: true, endpointOrigin: "user" }))) order.push(e.type);
+    expect(order.slice(0, 2)).toEqual(["sent chat-1 ready", "request_sent"]);
+    await door.close();
+    const none: unknown[] = [];
+    const small = await openLocalEngineDoor(engineFor({ memory: () => ({ totalBytes: 4 * GIB }) }).engine, { sent: (chat) => { none.push(chat); } });
+    await run(adapter().streamTurn(ask("hi"), ctxFor({ baseUrl: small.baseUrl, local: true, endpointOrigin: "user" })));
+    expect(none).toEqual([]);
+    await small.close();
+  });
   test("a tool call arrives as one, and a picture is sent as one", async () => {
     const { engine, log } = engineFor();
     const door = await doorTo(engine);

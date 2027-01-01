@@ -688,6 +688,25 @@ export interface SDKReasoningProgressMessage {
 }
 
 /**
+ * WINTER-ONLY: the provider has the request for this generation. It goes out once for each of the session's own generations,
+ * before any other frame of its answer, when the provider's good answer begins (its headers, or the first event over a
+ * WebSocket): the provider may think for long before the first `stream_event` comes. What the conversation held when it
+ * went out, a `host_input_folded` input included, is what the provider has.
+ *
+ * It never goes out for a request that got no answer. One the provider refused says so elsewhere, with its status: an
+ * `api_retry` with an `error_status`, or the `result`'s `api_error_status`. A compaction's request, the permission
+ * reviewer's and the advisor's have none. Not gated on `includePartialMessages`. A subagent's carries its
+ * `parent_tool_use_id`; the session's own carry `null`.
+ */
+export interface SDKRequestSentMessage {
+  type: "system";
+  subtype: "request_sent";
+  parent_tool_use_id: string | null;
+  uuid: string;
+  session_id: string;
+}
+
+/**
  * R6-C: the model this session is generating with CHANGED, and the pin has no frame that says so.
  *
  * `reason` distinguishes the three producers: `"fallback"` (the primary was abandoned per
@@ -893,6 +912,7 @@ export type SdkMessage =
   | SDKModelRefusalNoFallbackMessage
   | SDKReasoningSummaryMessage
   | SDKReasoningProgressMessage
+  | SDKRequestSentMessage
   | SDKModelSwitchMessage
   | SDKContinuityWarningMessage
   // Phase 4 Task 3 (WS-10 §4; derived-shapes-p4.md item (d)): `parent_tool_use_id` is the

@@ -222,7 +222,7 @@ export function withHistoryRecovery(family: Family, send: ProviderAdapter["strea
             if (retry) break; // closes the rejected stream before opening another
           }
         }
-        if (event.type !== "retry" && event.type !== "rate_limit" && event.type !== "auth_status") started = true;
+        if (event.type !== "request_sent" && event.type !== "retry" && event.type !== "rate_limit" && event.type !== "auth_status") started = true;
         if (event.type === "done" && event.stopReason !== "aborted" && session && plan && tried) {
           accepted.delete(session);
           accepted.set(session, plan);

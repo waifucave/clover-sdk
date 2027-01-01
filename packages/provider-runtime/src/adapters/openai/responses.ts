@@ -1465,6 +1465,8 @@ export async function* streamResponsesTurn(plan: ResponsesTurnPlan, signal: Abor
   if (socketFrames !== undefined) {
     let failure: ProviderError;
     try {
+      // `start` came back with the answer's first event.
+      yield { type: "request_sent" };
       const opened = await openResponsesAnswer(socketFrames);
       if (opened.failure === undefined || policy.maxRetries === 0) {
         yield* consumeResponsesFrames(opened.frames, plan, policy, mapper, queue, withSpeed, socket);

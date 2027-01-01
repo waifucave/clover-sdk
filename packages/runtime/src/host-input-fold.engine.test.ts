@@ -170,6 +170,23 @@ describe("a host input sent mid-turn is folded at the next tool round", () => {
     expect(lastText(recorded.requests[3]!)).toBe("C");
   });
 
+  test("`request_sent` after the fold's frame is the request that holds what was folded", async () => {
+    const recorded = await drive({
+      prompt: "A", results: 1,
+      script: async (req, i, host) => {
+        req.sink?.onRequestSent?.();
+        if (i > 0) return { kind: "text", text: "done" };
+        host.push("B");
+        await tick();
+        return readCall("c1");
+      },
+    });
+    const said = messagesOf(recorded.frames).filter((m) => m["type"] === "system" && (m["subtype"] === "request_sent" || m["subtype"] === "host_input_folded")).map((m) => m["subtype"]);
+    expect(said).toEqual(["request_sent", "host_input_folded", "request_sent"]);
+    expect(allText(recorded.requests[0]!)).not.toContain("B");
+    expect(allText(recorded.requests[1]!)).toContain("B");
+  });
+
   test("one push: the model sees it after the tool result, the turn has ONE result, and the host is told before the next request", async () => {
     let signalledBeforeRecorded: boolean | undefined;
     const recorded = await drive({
