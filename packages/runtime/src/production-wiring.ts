@@ -701,7 +701,7 @@ export interface ProductionWiring {
  *     when it is one (a key names its provider), and a bare id or alias only when exactly ONE row in
  *     the whole catalog answers to it. Ambiguous -> nothing, and the line keeps the bare id.
  */
-export function describeCatalogModel(catalog: WinterCatalog, model: string, providerId?: string): ModelDescription | undefined {
+export function describeCatalogModel(catalog: WinterCatalog, model: string, providerId?: string, connection?: { apiVersion?: string; baseUrl?: string }): ModelDescription | undefined {
   let row: WinterCatalog["models"][number] | undefined;
   if (providerId !== undefined) {
     const own = catalog.models.filter((m) => m.providerId === providerId);
@@ -716,13 +716,20 @@ export function describeCatalogModel(catalog: WinterCatalog, model: string, prov
   if (row === undefined) return undefined;
   // WS-23: the row's effort vocabulary and its catalog-evidenced wire features ride beside the display
   // name, so the engine's request layout keys on the SAME row the adapter reads -- never a second copy.
-  const wire: ModelWireFeatures = {
+  // Match azureRouting: only /openai/v1/responses understands these items. An explicit
+  // dated api-version always selects the deployment Chat Completions path, even on a v1 base.
+  const azureVersion = connection?.apiVersion ?? (/\/openai\/v1\/*$/.test(connection?.baseUrl ?? "") ? "v1" : undefined);
+  const classicAzure = row.providerId === "azure-openai" && azureVersion !== "v1" && azureVersion !== "preview";
+  const wire: ModelWireFeatures = classicAzure ? {} : {
     ...(row.reasoning?.perMessageEffort !== undefined ? { perMessageEffort: true as const } : {}),
+    ...(row.reasoning?.perMessageEffort && (row.canonicalModelId === "claude-opus-5" || row.canonicalModelId === "claude-haiku-5.5") ? { effortNeedsThinking: true as const } : {}),
     ...(row.deferredToolLoading?.value === true ? { deferredToolLoading: true as const } : {}),
     ...(row.midConversationSystem?.value === true ? { midConversationSystem: true as const } : {}),
     // WS-23 (midconv): the tool epoch's mechanism. By value subsumes by reference (the inline beta "covers
     // all reference-based changes"), so a row with both reads as inline.
     ...(row.inlineToolDefinitions !== undefined ? { toolChanges: "inline" as const } : row.midConversationToolChanges !== undefined ? { toolChanges: "reference" as const } : {}),
+    // Flash documents addition-only references on Messages, without either Claude beta.
+    ...(row.key === "deepseek-anthropic/deepseek-flash" && row.deferredToolLoading?.value && row.midConversationSystem?.value ? { toolChanges: "addition-only" as const } : {}),
     // WS-23 (midconv): OpenAI's client tool search, `additional_tools` and `allowed_tools`.
     ...(row.clientToolSearch?.value === true ? { clientToolSearch: true as const } : {}),
     ...(row.additionalToolsItem?.value === true ? { additionalToolsItem: true as const } : {}),
@@ -1513,7 +1520,7 @@ async function buildProductionWiringImpl(opts: ProductionWiringOptions, restrict
   // SDK 0.0.16: the `# Environment` model line names the model the way the catalog does -- under the
   // session's OWN provider (E4, see `describeCatalogModel`). An unlisted model (the reserved test
   // namespace included) keeps the bare-id line.
-  const describeModel = (model: string, providerId?: string): ModelDescription | undefined => describeCatalogModel(slotCatalog, model, providerId);
+  const describeModel = (model: string, providerId?: string): ModelDescription | undefined => describeCatalogModel(slotCatalog, model, providerId, config.provider?.connection);
 
   /**
    * WHETHER THIS SESSION HAS A SLOT SURFACE AT ALL.

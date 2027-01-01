@@ -319,6 +319,9 @@ describe("what a host is asked besides", () => {
     expect((await sent("fireworks", "deepseek-v4-pro", { cacheKey: "0f8fad5b-d9cb-469f-a165-70867728950e:7c9e6679-7425-40de-944b-e07fc1f90ae7", cacheGroup: "0f8fad5b-d9cb-469f-a165-70867728950e" }))["prompt_cache_key"]).toBe("0f8fad5b-d9cb-469f-a165-70867728950e");
     expect((await sent("fireworks", "deepseek-v4-pro"))["prompt_cache_key"]).toBeUndefined();
     expect((await sent("groq", "openai/gpt-oss-120b", { cacheKey: "0f8fad5b-d9cb-469f-a165-70867728950e" }))["prompt_cache_key"]).toBeUndefined();
+    expect((await sent("tencent-tokenhub", "hy4", { cacheKey: "fixture" }))["prompt_cache_key"]).toMatch(/^[a-f0-9]{64}$/);
+    expect((await sent("tencent-tokenhub-intl", "hy4", { cacheKey: "fixture" }))["prompt_cache_key"]).toBeUndefined();
+    expect((await sent("tencent-tokenhub", "hy-role", { cacheKey: "fixture" }))["prompt_cache_key"]).toBeUndefined();
   });
 
   test("a Cloudflare conversation names itself in `x-session-affinity`", async () => {

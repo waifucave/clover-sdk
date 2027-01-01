@@ -287,6 +287,19 @@ describe("the Codex backend's cache affinity rides headers (WS-23 midconv fix ro
     }
   }
 
+  test("Codex keeps the effort baseline and places an update after the new user input", async () => {
+    const row = loadCatalog().models.find((m) => m.key === "codex-oauth/gpt-6.1-sol")!;
+    const req: TurnRequest = { model: row.upstreamId, effort: "low", messages: [{ role: "user", content: "one" }] };
+    const first = (await sentFor(req, () => row)).body;
+    const next = (await sentFor({ ...req, messages: [...req.messages, { role: "assistant", content: "ok" }, { role: "system", content: [], outputConfig: { effort: "high" } }, { role: "user", content: "two" }] }, () => row)).body;
+    const input = next["input"] as unknown[];
+    expect(JSON.stringify(input.slice(0, 1))).toBe(JSON.stringify(first["input"]));
+    expect(input.at(-2)).toMatchObject({ role: "user" });
+    expect(input.at(-1)).toEqual({ type: "configuration_update", reasoning: { effort: "high" } });
+    expect(next["reasoning"]).toEqual(first["reasoning"]);
+    expect(next["reasoning"]).toMatchObject({ effort: "low" });
+  });
+
   test("a request with a cache key sends session-id, thread-id and x-client-request-id, all that key", async () => {
     const headers = await headersFor({ cacheKey: "session-7" });
     expect(headers["session-id"]).toBe("session-7");

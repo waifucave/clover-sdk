@@ -226,6 +226,8 @@ export function epochToolsFor(live: readonly ProviderToolSpec[], mechanism: Tool
 
 /** What the mechanism can express, from the row's evidence. */
 export interface ToolChangeCaps {
+  /** DeepSeek Flash accepts references but has no tool_removal block. */
+  additionOnly?: boolean;
   /** OpenAI: an `additional_tools` item may add or redefine a tool. */
   additionalTools?: boolean;
   /** OpenAI: `tool_choice: allowed_tools` may restrict the callable set. */
@@ -246,7 +248,12 @@ export type ToolDiff =
  * name order, declarations in `live` order. `loadedAgain`: see `loadedSinceWithdrawn`.
  */
 export function diffToolState(live: readonly ProviderToolSpec[], state: ToolState, mechanism: ToolChangeMechanism, caps: ToolChangeCaps = {}, loadedAgain: ReadonlySet<string> = new Set()): ToolDiff {
-  return mechanism === "openai" ? diffOpenAi(live, state, caps) : diffAnthropic(live, state, mechanism, loadedAgain);
+  if (mechanism === "openai") return diffOpenAi(live, state, caps);
+  const diff = diffAnthropic(live, state, mechanism, loadedAgain);
+  if (caps.additionOnly && diff.kind === "change" && diff.change.remove.length > 0) {
+    return { kind: "new-epoch", reason: "this row supports additions only" };
+  }
+  return diff;
 }
 
 function diffAnthropic(live: readonly ProviderToolSpec[], state: ToolState, mechanism: "anthropic-reference" | "anthropic-inline", loadedAgain: ReadonlySet<string>): ToolDiff {

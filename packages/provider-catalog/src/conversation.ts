@@ -4,6 +4,7 @@
 // Every fact is from the provider's own pages (`sources`), read on `readOn`. What a provider doesn't state is left out here, never guessed. A row says that the
 // provider documents it; no row has been run against a real account by this repository unless its `$comment` says so.
 import { voicePriceAt, type VoicePrice } from "./voice.ts";
+import { stampSpecialty, type SpecialtyIdentity } from "./specialty.ts";
 
 export interface ConversationVoice {
   id: string;
@@ -26,7 +27,7 @@ export interface ConversationTokenPrice {
 /** What `openConversation` can be told for a model, beside its voice. */
 export type ConversationSetting = "instructions" | "history" | "eagerness" | "language" | "terms";
 
-export interface ConversationModelDescriptor {
+export interface ConversationModelDescriptor extends Partial<SpecialtyIdentity> {
   /** `<provider>/<upstream id>`. */
   id: string;
   /** The provider a person connects: a `providers.json` id, except those of `CONVERSATION_ONLY_PROVIDERS`. */
@@ -149,7 +150,7 @@ const GLM = {
 } as const satisfies Partial<ConversationModelDescriptor>;
 const GLM_NOTE = "What a conversation costs isn't reckoned here, since it is in yuan. It remembers about two minutes, some twenty turns.";
 
-export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
+export const CONVERSATION_MODELS = stampSpecialty<ConversationModelDescriptor>("conversation", [
   {
     id: "fish-audio/live-3", provider: "fish-audio", upstreamId: "live-3", displayName: "Fish Audio Live 3", endpoint: "https://api.fish.audio", authKinds: ["api-key"], words: "agent", settings: ["language", "terms"],
     price: [{ usd: 1, per: "hour" }], maxSeconds: 1_800, receipts: true, languages: ["en", "zh", "ja", "es", "pt", "fr", "de", "ko"],
@@ -282,8 +283,8 @@ export const CONVERSATION_MODELS: readonly ConversationModelDescriptor[] = [
     sources: ["https://docs.volcengine.com/docs/doubao-voice/seedrealtime?lang=zh", "https://docs.volcengine.com/docs/doubao-voice/end-to-end-real-time-voice-full-duplex-version?lang=zh"],
     $comment: "Its pages show a tool's result in two shapes, and which one it takes couldn't be settled: the page itself is at an address that couldn't be opened. Its price wasn't found. A request names it by the version 1.3.0.0, and its key is one of Doubao's speech service, not of Ark.",
   },
-];
+]);
 
-export const conversationModelsOf = (provider: string): ConversationModelDescriptor[] => CONVERSATION_MODELS.filter((m) => m.provider === provider);
+export const conversationModelsOf = (provider: string): (ConversationModelDescriptor & SpecialtyIdentity)[] => CONVERSATION_MODELS.filter((m) => m.provider === provider);
 /** US dollars an hour on that day; none for a model billed by its `tokens`. */
 export const conversationPriceAt = (m: Pick<ConversationModelDescriptor, "price">, at: Date): number | undefined => (m.price.length === 0 ? undefined : voicePriceAt(m.price, at).usd);

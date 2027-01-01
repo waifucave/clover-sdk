@@ -134,6 +134,9 @@ export function hostRequestFields(providerId: string, req: Pick<TurnRequest, "mo
   // Claude behind Vercel's gateway caches nothing unless asked; its models that cache on their own are left to it
   // (https://vercel.com/docs/ai-gateway/models-and-providers/automatic-caching).
   if (providerId === "vercel-ai-gateway") return { providerOptions: { gateway: { caching: "auto" } } };
+  // OpenRouter otherwise hashes the first messages, which can change after compaction.
+  // https://openrouter.ai/docs/guides/best-practices/prompt-caching
+  if (providerId === "openrouter" && req.cacheKey) return { session_id: wireConversationId(req.cacheGroup ?? req.cacheKey) };
   // A session id as `prompt_cache_key`, so a request is routed to where its prefix is cached
   // (https://docs.fireworks.ai/guides/prompt-caching, https://docs.together.ai/docs/inference/chat/prompt-caching).
   if ((providerId === "fireworks" || providerId === "together") && req.cacheKey !== undefined) return { prompt_cache_key: wireConversationId(req.cacheGroup ?? req.cacheKey) };

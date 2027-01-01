@@ -7,7 +7,7 @@ import { buildRequestBody, toolChangesBetaFor, toWireMessages, withMessageCacheM
 import { ProviderRequestError } from "../../http.ts";
 import type { ProviderMessageLike, TurnRequest } from "../../types.ts";
 import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
-import { stampFamilyFields } from "@waifucave/clover-provider-catalog";
+import { loadCatalog, stampFamilyFields } from "@waifucave/clover-provider-catalog";
 
 const evidence = <T,>(value: T) => ({ value, source: "official-doc" as const, confidence: "declared" as const });
 const stampRow = (row: Omit<WinterModelDescriptor, "modelFamily" | "canonicalModelId">): WinterModelDescriptor => stampFamilyFields([row], [])[0]!;
@@ -36,6 +36,30 @@ const sonnet5 = () => row({ key: "anthropic/claude-sonnet-5", upstreamId: "claud
 
 const tool = (name: string, deferLoading?: true) => ({ name, description: `${name} tool`, inputSchema: { type: "object" }, ...(deferLoading === true ? { deferLoading } : {}) });
 const change = (toolChanges: NonNullable<ProviderMessageLike["toolChanges"]>): ProviderMessageLike => ({ role: "system", content: [], toolChanges });
+
+test("DeepSeek Flash loads a deferred reference without a Claude beta and keeps instructions in history", () => {
+  const rows = loadCatalog().models;
+  const flash = rows.find((m) => m.key === "deepseek-anthropic/deepseek-flash")!;
+  const pro = rows.find((m) => m.key === "deepseek-anthropic/deepseek-v4-pro")!;
+  const req: TurnRequest = { model: flash.upstreamId, system: "initial", tools: [tool("Search"), tool("Weather", true)], messages: [{ role: "user", content: "one" }] };
+  const before = buildRequestBody(req, flash, {});
+  const load = change({ add: [{ type: "reference", name: "Weather" }], remove: [] });
+  const after = buildRequestBody({ ...req, messages: [...req.messages, { role: "assistant", content: "ok" }, { role: "user", content: "two" }, load, { role: "system", content: "Use Celsius" }] }, flash, {});
+  for (const field of ["tools", "system"]) expect(JSON.stringify(after[field])).toBe(JSON.stringify(before[field]));
+  const messages = after["messages"] as Array<{role: string; content: unknown[]}>;
+  expect(JSON.stringify(messages.slice(0, 1))).toBe(JSON.stringify(before["messages"]));
+  expect(messages.filter((m) => m.role === "system").flatMap((m) => m.content)).toEqual([
+    { type: "tool_addition", tool: { type: "tool_reference", name: "Weather" } },
+    { type: "text", text: "Use Celsius" },
+  ]);
+  expect(toolChangesBetaFor(after, flash)).toBeUndefined();
+  for (const invalid of [change({ add: [], remove: ["Search"] }), change({ add: [{ type: "reference", name: "Search" }], remove: [] }), change({ add: [{ type: "definition", ...tool("New") }], remove: [] })]) {
+    expect(() => buildRequestBody({ ...req, messages: [...req.messages, invalid] }, flash, {})).toThrow(/only supports adding/);
+  }
+  expect(pro.deferredToolLoading).toBeUndefined();
+  expect(pro.midConversationSystem).toBeUndefined();
+  expect(() => buildRequestBody({ ...req, model: pro.upstreamId }, pro, {})).toThrow(/deferred tool loading/);
+});
 
 const history: ProviderMessageLike[] = [
   { role: "user", content: "one" },

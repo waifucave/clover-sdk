@@ -3,6 +3,7 @@
 //
 // Every fact is from the provider's own pages (`sources`), read on `readOn`. What a provider doesn't state is left out here, never guessed. A row says that the
 // provider documents it; no row has been run against a real account by this repository unless its `$comment` says so.
+import { stampSpecialty, type SpecialtyIdentity } from "./specialty.ts";
 
 /** What speaking costs. `from`: the first day it holds (ISO date, UTC); the first entry of a list holds from the start, and all of a list's have one `per`. */
 export interface VoicePrice {
@@ -12,7 +13,7 @@ export interface VoicePrice {
   from?: string;
 }
 
-export interface VoiceModelDescriptor {
+export interface VoiceModelDescriptor extends Partial<SpecialtyIdentity> {
   /** `<provider>/<upstream id>`. */
   id: string;
   /** The provider a person connects: a `providers.json` id, except `fish-audio` and `elevenlabs`, which have no language model and so no row there. */
@@ -98,7 +99,7 @@ const OPENAI_ENDS = {
 } as const;
 const OPENAI_WHY = "Listed for its end, never built. Its successor is a conversation model on another call; the page says its speech may not match a text word for word.";
 
-export const VOICE_MODELS: readonly VoiceModelDescriptor[] = [
+export const VOICE_MODELS = stampSpecialty<VoiceModelDescriptor>("voice", [
   { ...FISH, id: "fish-audio/s3-pro", upstreamId: "s3-pro", displayName: "Fish Audio S3 Pro", price: FISH_PAID, languages: FISH_S3 },
   {
     ...FISH, id: "fish-audio/s3-pro-free", upstreamId: "s3-pro-free", displayName: "Fish Audio S3 Pro Free", price: [{ usd: 0, per: "million-bytes" }], languages: FISH_S3,
@@ -154,10 +155,10 @@ export const VOICE_MODELS: readonly VoiceModelDescriptor[] = [
   { ...OPENAI_ENDS, id: "openai/gpt-4o-mini-tts", upstreamId: "gpt-4o-mini-tts", displayName: "GPT-4o mini TTS", price: [{ usd: 0.864, per: "hour" }], estimated: true, $comment: `${OPENAI_WHY} Its page prices sound tokens and doesn't say how many a second has; this takes the 20 a second of OpenAI's conversation models.` },
   { ...OPENAI_ENDS, id: "openai/tts-1", upstreamId: "tts-1", displayName: "TTS-1", price: [{ usd: 15, per: "million-characters" }], $comment: OPENAI_WHY },
   { ...OPENAI_ENDS, id: "openai/tts-1-hd", upstreamId: "tts-1-hd", displayName: "TTS-1 HD", price: [{ usd: 30, per: "million-characters" }], $comment: OPENAI_WHY },
-];
+]);
 
 /** The speaking models of one connected provider. */
-export function voiceModelsOf(provider: string): readonly VoiceModelDescriptor[] {
+export function voiceModelsOf(provider: string): readonly (VoiceModelDescriptor & SpecialtyIdentity)[] {
   return VOICE_MODELS.filter((m) => m.provider === provider);
 }
 

@@ -3,7 +3,7 @@
 //   - item 1: the engine's effort-only `system` marker -> `configuration_update`, gated on the row;
 //   - item 4 (+ addendum): client `tool_search`, namespaces, `additional_tools`, `allowed_tools`.
 import { describe, expect, test } from "bun:test";
-import type { WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
+import { loadCatalog, type WinterModelDescriptor } from "@waifucave/clover-provider-catalog";
 import { ProviderRequestError } from "../../http.ts";
 import type { ProviderMessageLike, TurnRequest } from "../../types.ts";
 import { assertConfigurationUpdates, assertResponsesToolFeatures, buildResponsesBody, CONFIGURATION_UPDATE_PLACEMENT, mapResponsesInput, ResponsesStreamMapper, responsesStreamTools } from "./responses.ts";
@@ -161,6 +161,43 @@ describe("client tool search (WS-23 midconv item 4)", () => {
 });
 
 describe("additional_tools and allowed_tools (WS-23 midconv addendum)", () => {
+  test("OpenAI and Azure Responses keep the original input, tool list and cache key as instructions and tools change", () => {
+    const rows = loadCatalog().models;
+    for (const key of ["openai/gpt-6.2-sol-fast", "azure-openai/gpt-5.4", "openai/gpt-5.1"]) {
+      const row = rows.find((m) => m.key === key)!;
+      const req: TurnRequest = { model: row.upstreamId, cacheKey: "conversation", system: "initial", messages: [{ role: "user", content: "one" }], tools: [fnTool("A"), fnTool("B")] };
+      const render = (r: TurnRequest) => {
+        assertResponsesToolFeatures(r, row);
+        return buildResponsesBody(r, resolveReasoning(r, row), row);
+      };
+      const first = render(req);
+      const messages: ProviderMessageLike[] = [...req.messages, { role: "assistant", content: "ok" }, { role: "user", content: "two" }, { role: "system", content: "Use Celsius" }];
+      const change: ProviderMessageLike = { role: "system", content: [], toolChanges: { remove: [], add: [{ type: "definition", ...fnTool("Late") }] } };
+      const restricted = render({ ...req, messages, allowedTools: ["B"] });
+      expect(restricted["tool_choice"]).toEqual({ type: "allowed_tools", mode: "auto", tools: [{ type: "function", name: "B" }] });
+      expect(render({ ...req, allowedTools: [] })["tool_choice"]).toBe("none");
+      expect((restricted["input"] as unknown[]).at(-1)).toMatchObject({ role: "developer", content: [{ type: "input_text", text: "Use Celsius" }] });
+      if (key === "openai/gpt-5.1") {
+        expect(() => render({ ...req, messages: [...messages, change] })).toThrow(/additionalToolsItem/);
+      } else {
+        const added = render({ ...req, messages: [...messages, change] });
+        expect((added["input"] as unknown[]).at(-1)).toMatchObject({ type: "additional_tools", role: "developer" });
+        expect(JSON.stringify((added["input"] as unknown[]).slice(0, -1))).toBe(JSON.stringify(restricted["input"]));
+        expect(JSON.stringify(added["tools"])).toBe(JSON.stringify(first["tools"]));
+        expect(render({ ...req, tools: searchTools, messages: searchHistory })["input"]).toContainEqual(expect.objectContaining({ type: "tool_search_output" }));
+      }
+      if (key === "openai/gpt-6.2-sol-fast") {
+        expect(first["instructions"]).toBeUndefined();
+        expect((first["input"] as unknown[])[0]).toMatchObject({ role: "developer", content: [{ type: "input_text", text: "initial" }] });
+      } else expect(first["instructions"]).toBe("initial");
+      expect(JSON.stringify(restricted["tools"])).toBe(JSON.stringify(first["tools"]));
+      expect(JSON.stringify((restricted["input"] as unknown[]).slice(0, (first["input"] as unknown[]).length))).toBe(JSON.stringify(first["input"]));
+      if (key.startsWith("azure-openai/")) expect(restricted["prompt_cache_key"]).toMatch(/^[a-f0-9]{64}$/);
+      else expect(restricted["prompt_cache_key"]).toBe("conversation");
+      expect(restricted["prompt_cache_key"]).toBe(first["prompt_cache_key"]);
+    }
+  });
+
   test("a tool-change message is an `additional_tools` developer item at its own position", () => {
     const withChange: ProviderMessageLike[] = [...searchHistory.slice(0, 1), { role: "system", content: [], toolChanges: { remove: [], add: [{ type: "definition", name: "Late", description: "Late tool", inputSchema: { type: "object" } }] } }];
     const input = body({ messages: withChange }, searchRow({ additional: true }))["input"] as Array<Record<string, unknown>>;
