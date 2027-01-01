@@ -58,6 +58,8 @@ test("overflow -> reactive compaction on the REDACTED request (never the refused
     const messages = frames.filter((f) => f.type === "data").map((f) => (f as { message: SdkMessage }).message);
 
     expect(fake.requests).toHaveLength(5);
+    // One `request_sent` for each of the session's own requests that was answered: none for the refused one, none for the summary's.
+    expect(messages.filter((m) => m.type === "system" && m.subtype === "request_sent")).toHaveLength(3);
     const overflowed = fake.requests[2]!.body;
     const summary = fake.requests[3]!.body;
     // THE POINT: the summary request is NOT the refused request plus an instruction.

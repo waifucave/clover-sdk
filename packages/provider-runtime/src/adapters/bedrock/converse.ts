@@ -1228,6 +1228,7 @@ async function* streamBedrockTurn(req: TurnRequest, ctx: ProviderContext, deps: 
             const text = await readRefusalBody(res);
             throw historyRequestError(normalizeBedrockError(res.status, res.headers, text, secrets), text);
           }
+          emit({ type: "request_sent" });
           // THE COMMIT POINT. Everything after this is final — including an exception FRAME, which
           // is Bedrock's way of reporting a throttle that began after the 200.
           retryPolicy.commit();

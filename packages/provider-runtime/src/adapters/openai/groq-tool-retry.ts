@@ -7,7 +7,7 @@ import type { ProviderEvent } from "../../types.ts";
 
 const SOBER = { temperature: 0.2 };
 /** Events that carry nothing of the answer. */
-const NOTHING_SHOWN = new Set<ProviderEvent["type"]>(["retry", "usage", "message_start"]);
+const NOTHING_SHOWN = new Set<ProviderEvent["type"]>(["request_sent", "retry", "usage", "message_start"]);
 
 const sentence = (twice: boolean): string => `The model wrote a tool call that Groq could not read${twice ? ", twice" : ""}. Send the message again, or switch to another model.`;
 

@@ -548,6 +548,8 @@ export type ProviderEvent = {
     errorStatus?: number;
     error: SdkAssistantMessageError;
 } | {
+    type: "request_sent";
+} | {
     type: "auth_status";
     isAuthenticating: boolean;
     output?: string[];

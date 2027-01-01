@@ -381,6 +381,7 @@ export function googleFamilyCorpusCases(config: GoogleFamilyCorpusConfig): Parti
       eq(
         events.map((e) => e.type),
         [
+          "request_sent",
           "message_start",
           // A `thought` part is FOREIGN reasoning and rides its own channel -- never `text_delta`.
           "thinking_summary_delta",

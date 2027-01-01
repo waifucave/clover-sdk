@@ -30,7 +30,7 @@ describe("an answer that fails before any of it arrives", () => {
     test(`\`${code}\` is sent again, and the retry is told`, async () => {
       const { events, sent } = await turn([[created, failed(code)], answered]);
       expect(sent).toBe(2);
-      expect(events.map((e) => e.type).filter((t) => t !== "usage")).toEqual(["retry", "message_start", "text_delta", "done"]);
+      expect(events.map((e) => e.type).filter((t) => t !== "usage")).toEqual(["request_sent", "retry", "request_sent", "message_start", "text_delta", "done"]);
     });
   }
 

@@ -876,6 +876,7 @@ export async function openStream(plan: StreamingRequestPlan, policy: RetryPolicy
         plan.onRefused?.(response);
         throw await httpErrorFrom(response, body, plan.ctx.connection.providerId);
       }
+      onEvent({ type: "request_sent" });
       await plan.onAnswer?.(response, attempt, plan.signal);
       return response;
     },

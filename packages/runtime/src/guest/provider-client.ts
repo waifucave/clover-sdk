@@ -34,7 +34,7 @@ function decode(frame: Uint8Array): Record<string, unknown> {
   const value: unknown = JSON.parse(data.subarray(4).toString("utf8")); if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("guest provider frame"); return value as Record<string, unknown>;
 }
 class InvocationRefused extends Error { constructor(readonly capacity: boolean) { super("guest provider invocation refused"); } }
-const EVENTS = new Set(["message_start", "text_delta", "thinking_summary_delta", "thinking_exposed_delta", "native_thinking_block", "reasoning_progress", "tool_call_start", "tool_call_delta", "tool_call_end", "native_state", "usage", "rate_limit", "retry", "auth_status", "done", "error"]);
+const EVENTS = new Set(["message_start", "text_delta", "thinking_summary_delta", "thinking_exposed_delta", "native_thinking_block", "reasoning_progress", "tool_call_start", "tool_call_delta", "tool_call_end", "native_state", "usage", "rate_limit", "request_sent", "retry", "auth_status", "done", "error"]);
 export function createGuestProviderClient(input: { scope: GuestProviderScope; selection: GuestProviderSelection; port: GuestProviderPort }): GuestProviderClient {
   const scope = Object.freeze({ ...input.scope }), selection = Object.freeze({ ...input.selection, capabilities: Object.freeze({ ...input.selection.capabilities }) }), port = input.port;
   let closed = false, nextInvocation = 0;

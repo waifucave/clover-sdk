@@ -413,7 +413,7 @@ export function anthropicCorpusCases(config: AnthropicCorpusConfig = ownApi()): 
         events.map((e) => e.type),
         // 0.0.47: the thinking block's LIVE twin (start, one delta per non-empty `thinking_delta`, end)
         // precedes its completion, at the wire's own block boundaries.
-        ["message_start", "reasoning_progress", "reasoning_progress", "reasoning_progress", "reasoning_progress", "native_thinking_block", "text_delta", "text_delta", "tool_call_start", "tool_call_delta", "tool_call_delta", "tool_call_end", "usage", "done"],
+        ["request_sent", "message_start", "reasoning_progress", "reasoning_progress", "reasoning_progress", "reasoning_progress", "native_thinking_block", "text_delta", "text_delta", "tool_call_start", "tool_call_delta", "tool_call_delta", "tool_call_end", "usage", "done"],
         "the normalized event order",
       );
       eq(

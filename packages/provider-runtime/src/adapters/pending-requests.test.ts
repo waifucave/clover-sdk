@@ -61,7 +61,7 @@ for (const [providerId, adapter] of Object.entries({
 test("Bedrock applies the generation stall budget to non-streaming Converse too", async () => {
   const adapter = createBedrockConverseAdapter({ ...options, streaming: () => false });
   const events = await stalled(() => collect(adapter.streamTurn(request, context("bedrock"))));
-  expect(events).toMatchObject([{ type: "error", error: { code: "stall", retryable: false } }]);
+  expect(events).toMatchObject([{ type: "request_sent" }, { type: "error", error: { code: "stall", retryable: false } }]);
 });
 
 test("a device login does not sleep past its deadline and then poll", async () => {

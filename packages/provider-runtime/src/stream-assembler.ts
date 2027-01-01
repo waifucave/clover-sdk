@@ -130,6 +130,8 @@ export interface AssembledReasoningProgress {
 export interface StreamAssemblySink {
   onTextDelta?(text: string): void;
   onStreamEvent?(event: AssemblerStreamEvent): void;
+  /** The provider has the request. Once for a stream, at `request_sent` or else at the first event of the answer. */
+  onRequestSent?(): void;
   onRetry?(info: { attempt: number; maxRetries: number; retryDelayMs: number; errorStatus?: number; error: SdkAssistantMessageError }): void;
   onRateLimit?(info: { kind: "subscription-quota"; info: Record<string, unknown> }): void;
   onAuthStatus?(info: { isAuthenticating: boolean; output?: string[]; error?: string }): void;
@@ -268,10 +270,17 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
   let responseId: string | undefined;
   let messageStarted = false;
   const emitter = new StreamEventEmitter(sink);
-  // Has the STREAM begun? Every event except the pre-stream observations (`retry`, `rate_limit`,
+  // Has the STREAM begun? Every event except the pre-stream observations (`request_sent`, `retry`, `rate_limit`,
   // `auth_status`) and the failure itself marks it -- the same line the adapters' `policy.commit()`
   // draws (the first SSE event).
   let committed = false;
+  // Said once: a request sent again under the same stream was already there.
+  let sent = false;
+  const said = (): void => {
+    if (sent) return;
+    sent = true;
+    sink?.onRequestSent?.();
+  };
   const progress = new ReasoningProgressTracker(sink);
   // An interrupt aborts the request signal BEFORE the caller unwinds the turn, and abort listeners run
   // inside `abort()` -- so the open blocks' `end` frames are written first.
@@ -287,8 +296,13 @@ export async function foldProviderStream(stream: AsyncIterable<ProviderEvent>, o
 
   try {
     consume: for await (const event of signal ? interruptible(stream, signal) : stream) {
-      if (event.type !== "retry" && event.type !== "rate_limit" && event.type !== "auth_status" && event.type !== "error") committed = true;
+      if (event.type !== "retry" && event.type !== "rate_limit" && event.type !== "auth_status" && event.type !== "error") {
+        said();
+        if (event.type !== "request_sent") committed = true;
+      }
       switch (event.type) {
+        case "request_sent":
+          break;
         case "message_start":
           if (responseId !== undefined && event.id !== undefined && event.id !== responseId) {
             eventFailure = { value: errors.fromEvent({ code: "server", message: "The provider changed response ids during the stream.", retryable: false }, true) };

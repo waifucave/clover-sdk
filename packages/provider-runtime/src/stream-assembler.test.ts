@@ -28,6 +28,29 @@ describe("foldProviderStream (provider-runtime)", () => {
       .rejects.toMatchObject({ committed: true, error: { retryable: false } });
   });
 
+  test("the provider has the request: said once, before the answer, and it is no part of the answer", async () => {
+    const order: string[] = [];
+    const sink = { onRequestSent: () => order.push("sent"), onStreamEvent: (e: AssemblerStreamEvent) => order.push(e.type), onRetry: () => order.push("retry") };
+    const retry = { type: "retry", attempt: 1, maxRetries: 1, retryDelayMs: 0, error: "overloaded" } as const;
+    const turn = await foldProviderStream(events([{ type: "request_sent" }, retry, { type: "request_sent" }, { type: "message_start" }, { type: "text_delta", text: "ha" }, { type: "done", stopReason: "end_turn" }]), { sink });
+    expect(turn).toMatchObject({ text: "ha" });
+    expect(order.slice(0, 3)).toEqual(["sent", "retry", "message_start"]);
+    expect(order.filter((o) => o === "sent")).toHaveLength(1);
+    // A failure right after it can still be retried, or go to a fallback.
+    await expect(foldProviderStream(events([{ type: "request_sent" }, { type: "error", error: { code: "server", message: "busy", retryable: true } }])))
+      .rejects.toMatchObject({ committed: false });
+  });
+
+  test("an adapter that doesn't say it is read by its first event; a request that got no answer is never said", async () => {
+    let sent = 0;
+    const sink = { onRequestSent: () => { sent++; } };
+    await foldProviderStream(events([{ type: "message_start" }, { type: "text_delta", text: "ha" }, { type: "done", stopReason: "end_turn" }]), { sink });
+    expect(sent).toBe(1);
+    const gone = { type: "retry", attempt: 1, maxRetries: 1, retryDelayMs: 0, error: "server_error" } as const;
+    await expect(foldProviderStream(events([gone, { type: "error", error: { code: "network", message: "no connection", retryable: true } }]), { sink })).rejects.toBeDefined();
+    expect(sent).toBe(1);
+  });
+
   test("a nested error cannot undo output already shown by the outer stream", async () => {
     const failure = new ProviderStreamError({ code: "server", message: "busy", retryable: true }, false);
     async function* nested(): AsyncIterable<ProviderEvent> {
