@@ -162,14 +162,15 @@ const bare = (value: unknown): string => JSON.stringify(value, (key, v) => (key 
 const count = (messages: Wire[], text: string): number => bare(messages).split(text).length - 1;
 const roleOf = (messages: Wire[], text: string): string | undefined => messages.find((m) => bare(m.content).includes(text))?.role;
 
-/**
- * Every request is one the vendor takes, and each later one begins with all of the one before it from `from` on.
- * `effortBetweenUserTurns`: an effort change stands between two user turns, which the vendor takes ("can follow any
- * turn") and our stricter reader, which wants every user turn merged, doesn't know.
- */
-function expectGood(day: Day, from: number, opts: { effortBetweenUserTurns?: boolean } = {}): Wire[][] {
+/** An effort change alone between two user turns. The vendor takes it ("can follow any turn"); our own, stricter reader asks for every pair of user turns to be merged. */
+const effortBetweenUserTurns = (messages: Wire[]): boolean => messages.some((m, i) => m.role === "system" && m.content.length === 0 && messages[i - 1]?.role === "user" && messages[i + 1]?.role === "user");
+
+/** Every request is one the vendor takes, and each later one begins with all of the one before it from `from` on. `unread`: how many hold the shape above, which the reader doesn't know. */
+function expectGood(day: Day, from: number, unread = 0): Wire[][] {
   const wire = bodies(day);
-  if (opts.effortBetweenUserTurns !== true) for (const r of day.fake.requests) if (r.path === "/v1/messages") checkBody("messages", r.body);
+  const read = day.fake.requests.filter((r) => r.path === "/v1/messages" && !effortBetweenUserTurns(r.body["messages"] as Wire[]));
+  expect(wire.length - read.length).toBe(unread);
+  for (const r of read) checkBody("messages", r.body);
   for (const messages of wire) expect(refusal(messages)).toBeUndefined();
   for (let i = from; i + 1 < wire.length; i++) expect(bare(wire[i + 1]!.slice(0, wire[i]!.length))).toBe(bare(wire[i]));
   return wire;
@@ -266,7 +267,7 @@ describe("a conversation goes on after midnight", () => {
       { user: "three", answers: [says("r3")] },
       { user: "four", answers: [says("r4")] },
     ])).toEqual([false, false, false, false]);
-    const wire = expectGood(day, 2, { effortBetweenUserTurns: true });
+    const wire = expectGood(day, 2, 2);
     expect(wire[3]!.filter((m) => m.output_config?.effort === "low")).toHaveLength(1);
   });
 });
