@@ -444,12 +444,65 @@ function toolChangeBlocks(changes: ToolChangeSet): Record<string, unknown>[] {
   ];
 }
 
+/** One message that reaches the wire, as its blocks. */
+interface RenderedMessage {
+  message: ProviderMessageLike;
+  role: WireEntryBuckets["role"];
+  blocks: Record<string, unknown>[];
+}
+
+/**
+ * The vendor's placement rule for `system` messages that carry content, held over the messages that REALLY
+ * reach the wire: one "must immediately follow a `user` turn" and "must then end `messages` or be immediately
+ * followed by an `assistant` turn"; "consecutive `system` messages are judged together"; any other position is
+ * a 400 (https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages, and the same
+ * rule at https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-mid-conversation-system.html).
+ *
+ * The engine lays its messages out by the same rule (runtime `context/request-layout.ts`), but over its
+ * history. A reply that holds nothing for this target has no place on the wire: a bot that ends its turn
+ * without a word, or another model's turn that was reasoning alone. Only here is it known which those are, so
+ * here the rule is settled, in the two forms the engine's own layout has:
+ *   - text becomes user text where it stands (a reminder keeps its `<system-reminder>` wrapper);
+ *   - a tool change waits for the next place it may take: before the next reply, or at the end.
+ * A list with every `system` message in a legal place comes back in its order, untouched. What is decided for
+ * one message depends only on the messages up to the next reply, so once a reply follows it never moves again.
+ */
+function placeSystemMessages(messages: readonly RenderedMessage[]): RenderedMessage[] {
+  if (!messages.some((m) => m.role === "system" && m.blocks.length > 0)) return [...messages];
+  const out: RenderedMessage[] = [];
+  const waiting: RenderedMessage[] = [];
+  /** Whether the nearest turn already placed is one a `system` message may follow: the user's, or "an `assistant` turn ending in a server tool result". */
+  const mayFollow = (): boolean => {
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (out[i]!.role === "system") continue;
+      return out[i]!.role === "user" || String(out[i]!.blocks.at(-1)?.["type"]).endsWith("_tool_result");
+    }
+    return false;
+  };
+  for (const [index, entry] of messages.entries()) {
+    if (entry.role === "assistant" && waiting.length > 0 && mayFollow()) out.push(...waiting.splice(0));
+    if (entry.role !== "system" || entry.blocks.length === 0) {
+      out.push(entry);
+      continue;
+    }
+    let next = index + 1;
+    while (messages[next]?.role === "system") next++;
+    const legal = mayFollow() && messages[next]?.role !== "user";
+    const textOnly = entry.message.toolChanges === undefined && entry.message.outputConfig === undefined;
+    if (legal && (textOnly || waiting.length === 0)) out.push(entry);
+    else if (textOnly) out.push({ ...entry, role: "user" });
+    else waiting.push(entry);
+  }
+  out.push(...waiting);
+  return out;
+}
+
 /** One wire message. `output_config` rides only on a `system` entry (WS-23's per-message effort). */
 export type WireMessage = { role: "user" | "assistant" | "system"; content: Record<string, unknown>[]; output_config?: { effort: string } };
 
 export function toWireMessages(messages: ProviderMessageLike[], opts: { referableTools?: ReadonlySet<string>; declaredTools?: ReadonlySet<string> } = {}): WireMessage[] {
   const referable: Referable = opts.declaredTools !== undefined ? Object.assign(new Set(opts.referableTools ?? []), { declared: opts.declaredTools }) : (opts.referableTools ?? NOTHING_REFERABLE);
-  const entries: WireEntryBuckets[] = [];
+  const rendered: RenderedMessage[] = [];
   for (const message of messages) {
     const role: WireEntryBuckets["role"] = message.role === "assistant" ? "assistant" : message.role === "system" ? "system" : "user";
     // WS-23 (reasoning-state): an assistant turn's `thinking` / `redacted_thinking` blocks ride the
@@ -470,16 +523,24 @@ export function toWireMessages(messages: ProviderMessageLike[], opts: { referabl
       // WS-23 (midconv): a tool-change message's blocks, after any text it carries.
       const blocks = message.toolChanges !== undefined ? [...own, ...toolChangeBlocks(message.toolChanges)] : own;
       if (blocks.length === 0 && message.outputConfig === undefined) continue;
-      entries.push({ role, ...(message.outputConfig !== undefined ? { outputConfig: { effort: message.outputConfig.effort } } : {}), results: [], leading: [], decorations: [], rest: blocks });
+      rendered.push({ message, role, blocks });
       continue;
     }
     if (own.length === 0 && message.decoration === undefined) continue;
+    rendered.push({ message, role, blocks: own });
+  }
 
+  const entries: WireEntryBuckets[] = [];
+  for (const { message, role, blocks } of placeSystemMessages(rendered)) {
+    if (role === "system") {
+      entries.push({ role, ...(message.outputConfig !== undefined ? { outputConfig: { effort: message.outputConfig.effort } } : {}), results: [], leading: [], decorations: [], rest: blocks });
+      continue;
+    }
     const last = entries[entries.length - 1];
     const entry = last !== undefined && last.role === role ? last : { role, results: [], leading: [], decorations: [], rest: [] };
     if (entry !== last) entries.push(entry);
 
-    fileBlocks(entry, own);
+    fileBlocks(entry, blocks);
     // A Winter-authored annotation rides PLAINLY (R6-3 / R6-8), and its text goes on the wire
     // VERBATIM. `decoration.text` is already the FINISHED, DELIMITED string Lane C produced -- the
     // `<recovered_reasoning kind=… provider=… model=…>` tag WS-13 §8.2 names for the tag door, or

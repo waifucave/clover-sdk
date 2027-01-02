@@ -84,9 +84,10 @@ describe("per-message effort (WS-23 item 1)", () => {
       { role: "user", content: "a" },
       { role: "system", content: "note one" },
       { role: "system", content: "note two" },
+      { role: "assistant", content: "r" },
       { role: "user", content: "b" },
     ]);
-    expect(wire.map((m) => m.role)).toEqual(["user", "system", "system", "user"]);
+    expect(wire.map((m) => m.role)).toEqual(["user", "system", "system", "assistant", "user"]);
     expect(wire[1]).toEqual({ role: "system", content: [{ type: "text", text: "note one" }] });
   });
 

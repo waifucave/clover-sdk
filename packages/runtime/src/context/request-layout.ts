@@ -220,6 +220,9 @@ export function buildRequestMessages(history: readonly ProviderMessage[], userCo
   // (https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages). One that
   // cannot (a compaction's reminder after a retained assistant reply, or an interrupted turn with a
   // second user message behind it) falls back to today's user-text form, deterministically.
+  // This judges the HISTORY. A reply that turns out to hold nothing for the target model (an empty one, or
+  // another model's reasoning alone) leaves the request further on, so the Messages adapter settles the same
+  // rule again over what it sends (provider-runtime `adapters/anthropic/messages.ts`, `placeSystemMessages`).
   const eligible = (message: ProviderMessage): boolean => opts.systemReminders === true && message.meta !== undefined && isSystemRoleAttachment(message.meta.attachment);
   // WS-23 (midconv): the tool epoch's bookkeeping entries keep their HISTORY position too -- a change
   // is placed right after the user or tool-result turn it follows, before the reply (context/tool-epoch.ts).
