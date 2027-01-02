@@ -4,6 +4,10 @@ All notable changes to the Winter Agent SDK are recorded here. Versions follow t
 `VERSION` file (bumped via `bun run version:bump`, synced via `bun run version:sync`); each entry
 corresponds to one `chore(release): vX.Y.Z` commit.
 
+## 0.0.175
+
+- Messages API: a note about the date or plan mode, or a tool change, that stood before a reply without a word was sent between two turns of the user. The API refuses that, and with a note every later request of the conversation too. The place is now settled over what is really sent: a text stands as the user's text where it is, a tool change waits for the next reply or the end. A conversation that was stuck goes on. It holds wherever Claude, or DeepSeek Flash, is asked in this format. Requests that were in order before are the same as before.
+
 ## 0.0.174
 
 - Claude on Amazon Bedrock is asked through InvokeModel from Claude 4.5 on, and Claude on OpenRouter over its Messages API. There a tool that is loaded, one that comes or goes, a later instruction and a changed effort leave the cached beginning of a conversation as it is, each on the models for which the pages of both makers say so (`docs/bedrock-claude.md` has Bedrock's list). Every other model is asked as before. Where that API isn't served, or not for what was asked, the same turn goes the old way, and for an hour the next ones do too.
