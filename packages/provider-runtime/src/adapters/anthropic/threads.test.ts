@@ -525,6 +525,22 @@ describe("message threads: falling back to the whole conversation", () => {
     expect(strip(fake.seen[2]!.conversation)).toEqual(strip(fake.seen[2]!.body["messages"]) as never);
   });
 
+  test("after an empty reply behind a note the whole conversation goes again, the note as user text, and the chain goes on from there", async () => {
+    const fake = startFake((n) => (n === 1 ? { blocks: [{ type: "text", text: "" }], stop: "end_turn" } : endReply(n)));
+    const c = new Conversation(makeAdapter(fake.url), ctx(fake.url));
+    c.user("go");
+    c.history.push({ role: "system", content: "a note" });
+    await c.turn();
+    c.user("next");
+    await c.turn();
+    c.user("last");
+    await c.turn();
+    expect(fake.seen.map((s) => [threadOf(s)?.type, s.status])).toEqual([["create", 200], ["create", 200], ["continue", 200]]);
+    const again = fake.seen[1]!.body["messages"] as Msg[];
+    expect(again.map((m) => m.role)).toEqual(["user"]);
+    expect((again[0]!.content as Block[]).map((b) => b["text"])).toEqual(["go", "a note", "next"]);
+  });
+
   test("a rewrite of the last reply itself (dropped thinking) starts a new chain", async () => {
     const fake = startFake((n) => toolReply(n));
     const c = new Conversation(makeAdapter(fake.url), ctx(fake.url));
